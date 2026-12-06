@@ -3,10 +3,25 @@
 const samples = [...document.querySelectorAll("audio")];
 for (const sample of samples) {
   const status = document.getElementById(`${sample.id}-status`);
+  const progress = document.getElementById(`${sample.id}-progress`);
   const retry = document.querySelector(`[data-player="${sample.id}"]`);
   const say = message => { if (status) status.textContent = message; };
+  const resetProgress = () => {
+    if (!progress) return;
+    progress.value = 0;
+    progress.hidden = true;
+  };
+  const syncProgress = () => {
+    if (!progress) return;
+    const duration = sample.duration;
+    if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
+      const ratio = Math.max(0, Math.min(1, (sample.currentTime || 0) / duration));
+      progress.value = Math.round(ratio * 100);
+    }
+  };
   const failed = () => {
     if (!sample.paused) sample.pause();
+    resetProgress();
     updateToggle();
     say("This sample could not play. Check your connection, then try again.");
     if (retry) retry.hidden = false;
@@ -39,16 +54,27 @@ for (const sample of samples) {
       if (other !== sample) {
         other.pause();
         if (typeof other.currentTime === "number") other.currentTime = 0;
+        const otherProgress = document.getElementById(`${other.id}-progress`);
+        if (otherProgress) {
+          otherProgress.value = 0;
+          otherProgress.hidden = true;
+        }
       }
+    }
+    if (progress) {
+      progress.hidden = false;
+      syncProgress();
     }
     if (retry) retry.hidden = true;
     say("");
   });
+  sample.addEventListener("timeupdate", syncProgress);
   sample.addEventListener("pause", () => {
     if (!sample.error && !sample.ended) say("");
   });
   sample.addEventListener("ended", () => {
     if (typeof sample.currentTime === "number") sample.currentTime = 0;
+    resetProgress();
     say("");
   });
   sample.addEventListener("error", failed);

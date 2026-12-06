@@ -4,17 +4,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const statuses = new Map();
+const progresses = new Map();
 const retries = new Map();
 const toggles = new Map();
 const players = ["shy", "insistent", "zombie"].map(name => {
   const id = `sample-${name}`;
   statuses.set(`${id}-status`, { textContent: "" });
+  progresses.set(`${id}-progress`, { hidden: true, value: 0, max: 100 });
   toggles.set(`${id}-toggle`, { hidden: true, textContent: "▶ Hear sample", attributes: {}, handlers: {},
     setAttribute(k, v) { this.attributes[k] = v; },
     addEventListener(k, f) { this.handlers[k] = f; }
   });
   retries.set(id, { hidden: true, handlers: {}, addEventListener(k, f) { this.handlers[k] = f; } });
-  return { id, error: null, ended: false, paused: true, currentTime: 0, handlers: {},
+  return { id, error: null, ended: false, paused: true, currentTime: 0, duration: 8, handlers: {},
     addEventListener(k, f) { const prior = this.handlers[k]; this.handlers[k] = () => { prior?.(); f(); }; },
     // Browser order: pause() fires "pause", then rejects a still-pending play() with AbortError.
     pause() {
@@ -37,7 +39,7 @@ const docHandlers = {}, winHandlers = {};
 const document = {
   hidden: false,
   querySelectorAll: () => players,
-  getElementById: id => statuses.get(id) || toggles.get(id),
+  getElementById: id => statuses.get(id) || progresses.get(id) || toggles.get(id),
   querySelector: selector => retries.get(selector.match(/data-player="([^"]+)"/)[1]),
   addEventListener(k, f) { docHandlers[k] = f; }
 };
@@ -53,6 +55,10 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   const shyToggle = toggles.get("sample-shy-toggle");
   shyToggle.handlers.click();
   assert.equal(players[0].paused, false);
+  assert.equal(progresses.get("sample-shy-progress").hidden, false);
+  players[0].currentTime = 4;
+  players[0].handlers.timeupdate();
+  assert.equal(progresses.get("sample-shy-progress").value, 50);
   assert.equal(shyToggle.textContent, "❚❚ Pause sample");
   assert.equal(shyToggle.attributes["aria-label"], "Pause sample, Shy");
   assert.equal(shyToggle.attributes["aria-pressed"], "true");
@@ -64,6 +70,9 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   players[0].currentTime = 4.2;
   toggles.get("sample-insistent-toggle").handlers.click();
   assert.equal(players[0].currentTime, 0);
+  assert.equal(progresses.get("sample-shy-progress").hidden, true);
+  assert.equal(progresses.get("sample-shy-progress").value, 0);
+  assert.equal(progresses.get("sample-insistent-progress").hidden, false);
   assert.equal(shyToggle.attributes["aria-label"], "Hear sample, Shy");
   assert.equal(toggles.get("sample-insistent-toggle").attributes["aria-label"], "Pause sample, Insistent");
   assert.ok(players[0].paused && !players[1].paused && players[2].paused);
@@ -71,6 +80,8 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   players[1].ended = true;
   players[1].handlers.ended();
   assert.equal(players[1].currentTime, 0);
+  assert.equal(progresses.get("sample-insistent-progress").hidden, true);
+  assert.equal(progresses.get("sample-insistent-progress").value, 0);
   assert.equal(toggles.get("sample-insistent-toggle").attributes["aria-pressed"], "false");
   players[1].ended = false;
   // Switching samples and double-toggling while play() is still pending is not a failure.
