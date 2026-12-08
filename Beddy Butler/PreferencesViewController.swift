@@ -1753,34 +1753,58 @@ struct PreferencesView: View {
     }
 
     private var alternateSchedulePatternBinding: Binding<AlternateSchedulePattern> {
-        settingBinding(\.alternateSchedulePattern, settings.updateAlternateSchedulePattern)
+        Binding(
+            get: { settings.alternateSchedulePattern },
+            set: { settings.updateAlternateSchedulePattern($0) }
+        )
     }
 
     private var rotationAnchorDateBinding: Binding<Date> {
-        settingBinding(\.rotationAnchorDate) { settings.updateRotationAnchorDate($0) }
+        Binding(
+            get: { settings.rotationAnchorDate },
+            set: { settings.updateRotationAnchorDate($0) }
+        )
     }
 
     private var rotationPrimaryDaysBinding: Binding<Int> {
-        settingBinding(\.rotationPrimaryDays, settings.updateRotationPrimaryDays)
+        Binding(
+            get: { settings.rotationPrimaryDays },
+            set: { settings.updateRotationPrimaryDays($0) }
+        )
     }
 
     private var rotationAlternateDaysBinding: Binding<Int> {
-        settingBinding(\.rotationAlternateDays, settings.updateRotationAlternateDays)
+        Binding(
+            get: { settings.rotationAlternateDays },
+            set: { settings.updateRotationAlternateDays($0) }
+        )
     }
 
     private var notificationAlertBinding: Binding<Bool> {
-        settingBinding(\.notificationAlertsEnabled) { notificationManager.setEnabled($0, settings: settings) }
+        Binding(
+            get: { settings.notificationAlertsEnabled },
+            set: { notificationManager.setEnabled($0, settings: settings) }
+        )
     }
 
     private var volumeBinding: Binding<Double> {
-        settingBinding(\.voiceVolume, settings.updateVoiceVolume)
+        Binding(
+            get: { settings.voiceVolume },
+            set: { settings.updateVoiceVolume($0) }
+        )
     }
 
     private var nudgeDeliveryBinding: Binding<NudgeDelivery> {
-        settingBinding(\.nudgeDelivery, settings.updateNudgeDelivery)
+        Binding(
+            get: { settings.nudgeDelivery },
+            set: { settings.updateNudgeDelivery($0) }
+        )
     }
 
     private var launchAtLoginBinding: Binding<Bool> {
-        Binding(get: { loginItemManager.isEnabled }, set: loginItemManager.setEnabled)
+        Binding(
+            get: { loginItemManager.isEnabled },
+            set: { loginItemManager.setEnabled($0) }
+        )
     }
 }
