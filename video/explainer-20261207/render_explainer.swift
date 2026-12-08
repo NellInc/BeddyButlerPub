@@ -354,12 +354,14 @@ final class Assets {
         }
 
         let sDir = repoDir + "/AppStore/Screenshots/"
-        shotTonight       = cropRightPanel(loadImage(sDir + "01-gentler-evenings.png"), xFrac: 0.495, yFrac: 0.11, wFrac: 0.455, hFrac: 0.77)
-        shotPersonalities = cropRightPanel(loadImage(sDir + "02-progressive-personalities.png"), xFrac: 0.48, yFrac: 0.09, wFrac: 0.47, hFrac: 0.82)
-        shotSchedules     = cropRightPanel(loadImage(sDir + "03-flexible-schedules.png"), xFrac: 0.48, yFrac: 0.11, wFrac: 0.47, hFrac: 0.78)
-        shotAccessible    = cropRightPanel(loadImage(sDir + "04-accessible-nudges.png"), xFrac: 0.55, yFrac: 0.11, wFrac: 0.40, hFrac: 0.77)
-        shotOneNight      = cropRightPanel(loadImage(sDir + "05-one-night-adjustment.png"), xFrac: 0.48, yFrac: 0.055, wFrac: 0.47, hFrac: 0.89)
-        shotPrivate       = cropRightPanel(loadImage(sDir + "06-free-and-private.png"), xFrac: 0.48, yFrac: 0.055, wFrac: 0.47, hFrac: 0.89)
+        // Crop strictly inside each native macOS window bezel (right edge <= 2694/2880 = 0.9354)
+        // so zero pixels of the outer App Store marketing canvas or orbit arc leak into showcase frames.
+        shotTonight       = cropRightPanel(loadImage(sDir + "01-gentler-evenings.png"), xFrac: 0.5060, yFrac: 0.1240, wFrac: 0.4290, hFrac: 0.7300)
+        shotPersonalities = cropRightPanel(loadImage(sDir + "02-progressive-personalities.png"), xFrac: 0.4875, yFrac: 0.0950, wFrac: 0.4475, hFrac: 0.8050)
+        shotSchedules     = cropRightPanel(loadImage(sDir + "03-flexible-schedules.png"), xFrac: 0.4875, yFrac: 0.1240, wFrac: 0.4475, hFrac: 0.7520)
+        shotAccessible    = cropRightPanel(loadImage(sDir + "04-accessible-nudges.png"), xFrac: 0.5600, yFrac: 0.1240, wFrac: 0.3750, hFrac: 0.7300)
+        shotOneNight      = cropRightPanel(loadImage(sDir + "05-one-night-adjustment.png"), xFrac: 0.4875, yFrac: 0.0620, wFrac: 0.4475, hFrac: 0.8760)
+        shotPrivate       = cropRightPanel(loadImage(sDir + "06-free-and-private.png"), xFrac: 0.4875, yFrac: 0.0620, wFrac: 0.4475, hFrac: 0.8760)
 
         glowBlue   = makeGlowOrbImage(size: 160, color: C_BLUE)
         glowViolet = makeGlowOrbImage(size: 160, color: C_VIOLET)
@@ -895,49 +897,102 @@ func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
     drawGradientRule(ctx, x: 0, y: Double(H) - 4.0, width: Double(W) * prog, left: C_BLUE, right: C_BLUE_BRIGHT, alpha: 0.75)
 }
 
-// MARK: - Chapter 01: Opening Hero & 2016 -> 2026 Swift 6 Revival (0.00 - 22.66s)
+// MARK: - Chapter 01: Opening Film Title & 2016 -> 2026 Revival (0.00 - 24.08s)
+// Intentionally distinct from the website Hero directly above the player:
+// opens with a centered nocturnal title sequence, live macOS menu bar preview,
+// three-butler ensemble framing, and the 2016 -> 2026 decade revival arc.
 
 func renderScene01(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T01_START, T01_END)
     guard a > 0.005 else { return }
 
     let lt = t - T01_START
-    let leftX = 112.0
+    let cx = Double(W) * 0.5
 
-    // Left hero column
-    let p1 = ramp(lt, 0.8, 1.0)
+    // Centered film title (distinct from website hero copy)
+    let p1 = ramp(lt, 0.6, 1.0)
     ctx.saveGState(); ctx.setAlpha(CGFloat(a * p1))
-    let yAfterTitle = drawWrappedText(
-        ctx, "Your gracious last call for the evening.",
-        x: leftX, y: 190 + (1 - p1) * 18, width: 820,
-        font: assets.ctFont(assets.displayBold, size: 74), color: C_INK, lineHeight: 82, tracking: -1.6
+    _ = drawText(
+        ctx, "Ten years later, the Butler returns.",
+        x: cx, y: 120 + (1 - p1) * 16,
+        font: assets.ctFont(assets.displayBold, size: 64), color: C_INK, tracking: -1.5, align: 1
     )
     ctx.restoreGState()
 
-    let p2 = ramp(lt, 2.0, 0.9)
+    let p2 = ramp(lt, 1.8, 0.9)
     ctx.saveGState(); ctx.setAlpha(CGFloat(a * p2))
-    _ = drawWrappedText(
-        ctx, "A free Mac menu bar companion that gently, persistently, and sometimes theatrically reminds night owls that tomorrow deserves a rested you.",
-        x: leftX, y: yAfterTitle + 24 + (1 - p2) * 12, width: 760,
-        font: assets.ctFont(assets.bodyReg, size: 24), color: C_MUTED, lineHeight: 36
+    _ = drawText(
+        ctx, "Helping night owls end the evening with grace, lovingly rebuilt for today's Macs.",
+        x: cx, y: 204 + (1 - p2) * 10,
+        font: assets.ctFont(assets.bodyReg, size: 24), color: C_MUTED, align: 1
     )
     ctx.restoreGState()
 
-    // 2016 -> 2026 Revival Card (syncs with "Ten years after the original release...")
-    let p3 = ramp(lt, 9.8, 1.0)
+    // Centerpiece showcase stage: Shy, Insistent, Zombie flanking the live Tonight UI preview
+    let pStage = ramp(lt, 1.4, 1.0)
+    let stageRect = CGRect(x: 156, y: 282 + (1 - pStage) * 16, width: 1608, height: 430)
+    drawGlassCard(ctx, rect: stageRect, radius: 28, alpha: a * pStage, accentBorder: C_BLUE.withAlpha(0.26), tintTop: RGBA(hex: 0x0E1F3D, a: 0.86))
+
+    // Subtle atmospheric glows behind the three characters
+    drawSpriteGlow(ctx, img: assets.glowBlue,   cx: 380,  cy: 510, radius: 190, alpha: a * pStage * 0.22)
+    drawSpriteGlow(ctx, img: assets.glowViolet, cx: 700,  cy: 510, radius: 190, alpha: a * pStage * 0.18)
+    drawSpriteGlow(ctx, img: assets.glowZombie, cx: 1020, cy: 510, radius: 190, alpha: a * pStage * 0.20)
+
+    // Three painted butlers swaying smoothly on the left-center stage
+    let ensemble: [(SubpixelSprite?, Double, String, RGBA)] = [
+        (assets.shyCardSpr,       380,  "Shy",       C_BLUE_BRIGHT),
+        (assets.insistentCardSpr, 700,  "Insistent", C_VIOLET),
+        (assets.zombieCardSpr,    1020, "Zombie",    C_ZOMBIE)
+    ]
+    for (idx, item) in ensemble.enumerated() {
+        let pe = ramp(lt, 1.8 + Double(idx) * 0.45, 0.9)
+        guard pe > 0.01, let spr = item.0 else { continue }
+        let sway = sin(t * (1.35 + Double(idx) * 0.18) + Double(idx) * 1.4) * 4.5
+        let sx = item.1 - Double(spr.drawW) * 0.5
+        let sy = Double(stageRect.minY) + 356.0 - Double(spr.drawH) + sway
+        blitSubpixel(ctx, sprite: spr, x: sx, y: sy, alpha: a * pe)
+        ctx.saveGState(); ctx.setAlpha(CGFloat(a * pe))
+        _ = drawText(ctx, item.2, x: item.1, y: Double(stageRect.minY) + 372.0,
+                     font: assets.ctFont(assets.bodySemi, size: 17), color: item.3, align: 1)
+        ctx.restoreGState()
+    }
+
+    // Vertical hairline divider inside showcase stage
+    ctx.saveGState(); ctx.setAlpha(CGFloat(a * pStage))
+    ctx.setStrokeColor(C_LINE.cgColor); ctx.setLineWidth(1.0)
+    ctx.move(to: CGPoint(x: 1206, y: stageRect.minY + 34))
+    ctx.addLine(to: CGPoint(x: 1206, y: stageRect.maxY - 34))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    // Right side of showcase: real Tonight UI card snapshot
+    let pUi = ramp(lt, 2.4, 0.95)
+    if pUi > 0.01, let tonightImg = assets.shotTonight {
+        let uiRect = CGRect(x: 1246, y: Double(stageRect.minY) + 26 + (1 - pUi) * 10, width: 480, height: 378)
+        drawImageAspectFitCard(ctx, tonightImg, rect: uiRect, cornerRadius: 18, alpha: a * pUi, bg: RGBA(hex: 0x071326))
+        ctx.saveGState(); ctx.setAlpha(CGFloat(a * pUi))
+        ctx.addPath(roundedRectPath(uiRect, radius: 18))
+        ctx.setStrokeColor(C_BLUE.withAlpha(0.28).cgColor)
+        ctx.setLineWidth(1.2)
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    // Bottom horizontal 2016 -> 2026 decade revival bar (syncs at lt ~ 9.5s)
+    let p3 = ramp(lt, 9.2, 1.0)
     if p3 > 0.01 {
-        let cardRect = CGRect(x: leftX, y: 620 + (1 - p3) * 16, width: 770, height: 204)
+        let cardRect = CGRect(x: 156, y: 746 + (1 - p3) * 14, width: 1608, height: 146)
         drawGlassCard(ctx, rect: cardRect, radius: 22, alpha: a * p3, accentBorder: C_BLUE.withAlpha(0.28))
 
         ctx.saveGState(); ctx.setAlpha(CGFloat(a * p3))
-        _ = drawText(ctx, "2016", x: leftX + 34, y: Double(cardRect.minY) + 32, font: assets.ctFont(assets.displayBold, size: 36), color: C_MUTED, tracking: -0.5)
-        _ = drawText(ctx, "2026", x: Double(cardRect.maxX) - 34, y: Double(cardRect.minY) + 32, font: assets.ctFont(assets.displayBold, size: 36), color: C_BLUE_BRIGHT, tracking: -0.5, align: 2)
+        _ = drawText(ctx, "2016", x: 196, y: Double(cardRect.minY) + 28, font: assets.ctFont(assets.displayBold, size: 34), color: C_MUTED, tracking: -0.5)
+        _ = drawText(ctx, "2026", x: 1018, y: Double(cardRect.minY) + 28, font: assets.ctFont(assets.displayBold, size: 34), color: C_BLUE_BRIGHT, tracking: -0.5, align: 2)
 
-        let barX = leftX + 144
-        let barW = Double(cardRect.width) - 288
-        let barY = Double(cardRect.minY) + 54
+        let barX = 304.0
+        let barW = 610.0
+        let barY = Double(cardRect.minY) + 49
         fillRoundedRect(ctx, CGRect(x: barX, y: barY, width: barW, height: 6), radius: 3, fill: RGBA(1, 1, 1, 0.10))
-        let fillFrac = ramp(lt, 10.6, 2.6)
+        let fillFrac = ramp(lt, 10.0, 2.8)
         if fillFrac > 0.01 {
             drawGradientRule(ctx, x: barX, y: barY + 1.5, width: barW * fillFrac, left: C_BLUE, right: C_BLUE_BRIGHT, alpha: 1.0)
             let beadX = barX + barW * fillFrac
@@ -945,48 +1000,18 @@ func renderScene01(_ ctx: CGContext, t: Double, assets: Assets) {
             ctx.setFillColor(C_INK.cgColor)
             ctx.fillEllipse(in: CGRect(x: beadX - 5, y: barY - 2, width: 10, height: 10))
         }
+        _ = drawText(ctx, "Classic character & voices preserved, rebuilt cleanly for modern macOS", x: 196, y: Double(cardRect.minY) + 86, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED)
 
-        _ = drawText(ctx, "Rebuilt for modern macOS", x: leftX + 34, y: Double(cardRect.minY) + 90, font: assets.ctFont(assets.bodySemi, size: 17), color: C_BLUE_BRIGHT)
-
-        // Three assurance chips
-        var cx = leftX + 34
-        let chipY = Double(cardRect.minY) + 132
-        let chips = ["91 classic voices", "macOS 13 Ventura+", "Private & free"]
+        // Three assurance chips aligned on right
+        let chips = ["91 classic voices", "macOS 13+", "Private & free"]
+        var cx2 = 1138.0
+        let chipY = Double(cardRect.minY) + 52
         for (i, label) in chips.enumerated() {
-            let ca = ramp(lt, 12.4 + Double(i) * 0.45, 0.6)
-            let w = drawPill(ctx, text: label, x: cx, y: chipY, font: assets.ctFont(assets.bodyMed, size: 14.5),
-                             color: C_INK, bg: RGBA(1, 1, 1, 0.06), border: C_LINE_STRONG, padX: 14, padY: 8, alpha: ca)
-            cx += w + 12
+            let ca = ramp(lt, 11.8 + Double(i) * 0.45, 0.6)
+            let w = drawPill(ctx, text: label, x: cx2, y: chipY, font: assets.ctFont(assets.bodyMed, size: 15),
+                             color: C_INK, bg: RGBA(1, 1, 1, 0.06), border: C_LINE_STRONG, padX: 16, padY: 9, alpha: ca)
+            cx2 += w + 12
         }
-        ctx.restoreGState()
-    }
-
-    // Right hero stage: luminous Beddy Butler painted app icon + floating nudge pill
-    let pr = ramp(lt, 0.8, 1.1)
-    let floatY = sin(t * 1.15) * 8.0
-    let iconSize = 536.0
-    let iconX = 1178.0
-    let iconY = 176.0 + floatY + (1 - pr) * 20
-
-    drawSpriteGlow(ctx, img: assets.glowBlue, cx: iconX + iconSize * 0.5, cy: iconY + iconSize * 0.5, radius: 380, alpha: a * pr * 0.26)
-
-    let iconRect = CGRect(x: iconX, y: iconY, width: iconSize, height: iconSize)
-    // Crisp squircle housing + sub-pixel smooth floating app icon
-    drawGlassCard(ctx, rect: iconRect.insetBy(dx: -12, dy: -12), radius: 112, alpha: a * pr, accentBorder: C_BLUE_BRIGHT.withAlpha(0.32))
-    if let iconSpr = assets.appIconHeroSpr {
-        blitSubpixel(ctx, sprite: iconSpr, x: iconX, y: iconY, alpha: a * pr)
-    }
-
-    // Floating nudge pill
-    let pn = ramp(lt, 3.0, 0.9)
-    if pn > 0.01 {
-        let nudgeRect = CGRect(x: 1126, y: 744 + sin(t * 1.15 + 1.0) * 4.0 + (1 - pn) * 14, width: 492, height: 96)
-        drawGlassCard(ctx, rect: nudgeRect, radius: 22, alpha: a * pn, accentBorder: C_BLUE.withAlpha(0.35), tintTop: RGBA(hex: 0x152B52, a: 0.94))
-        ctx.saveGState(); ctx.setAlpha(CGFloat(a * pn))
-        fillRoundedRect(ctx, CGRect(x: nudgeRect.minX + 20, y: nudgeRect.minY + 20, width: 56, height: 56), radius: 16, fill: C_BLUE.withAlpha(0.18), stroke: C_BLUE.withAlpha(0.35), lineWidth: 1.1)
-        drawCrescentMoon(ctx, cx: Double(nudgeRect.minX) + 48, cy: Double(nudgeRect.minY) + 48, radius: 14, color: C_BLUE_BRIGHT)
-        _ = drawText(ctx, "Bedtime begins soon", x: Double(nudgeRect.minX) + 94, y: Double(nudgeRect.minY) + 23, font: assets.ctFont(assets.bodySemi, size: 21), color: C_INK)
-        _ = drawText(ctx, "A shy reminder, for now.", x: Double(nudgeRect.minX) + 94, y: Double(nudgeRect.minY) + 53, font: assets.ctFont(assets.bodyReg, size: 16), color: C_MUTED)
         ctx.restoreGState()
     }
 }
@@ -1680,7 +1705,7 @@ if mode == "stills" {
     try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
     let samples: [(String, Double)] = [
         ("01-opening.png", 14.5),
-        ("02-tonight.png", 38.0),
+        ("02-tonight.png", 40.5),
         ("03-personalities-shy.png", 49.0),
         ("03-personalities-prog.png", 76.0),
         ("04-schedules.png", 104.5),
@@ -1697,7 +1722,9 @@ if mode == "stills" {
         writePNG(ctx, to: outDir + "/" + name)
     }
     if !posterPath.isEmpty {
-        let pf = Int(round(14.5 * FPS))
+        // Use Scene 02 (macOS menu bar + live Tonight app UI + Shy Butler) as the website poster
+        // so it visually previews the real app in action right under the Hero instead of repeating it.
+        let pf = Int(round(40.5 * FPS))
         autoreleasepool { renderFrame(ctx, frame: pf, backdrop: backdrop, assets: assets) }
         writePNG(ctx, to: posterPath)
     }

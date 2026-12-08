@@ -59,8 +59,10 @@ class PageParser(HTMLParser):
             self.resources.append(values["href"] or "")
             if values.get("rel") == "canonical":
                 self.canonical = values["href"]
-        if tag in {"script", "source", "audio", "iframe"} and values.get("src"):
+        if tag in {"script", "source", "audio", "video", "track", "iframe"} and values.get("src"):
             self.resources.append(values["src"] or "")
+        if tag == "video" and values.get("poster"):
+            self.resources.append(values["poster"] or "")
         if tag == "script" and not values.get("src"):
             script_type = (values.get("type") or "").strip().lower()
             if script_type in DATA_SCRIPT_TYPES:

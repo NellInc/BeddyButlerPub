@@ -1,0 +1,62 @@
+{
+  "duration": 195.06666666666666,
+  "total_frames": 5852,
+  "chapters": [
+    {
+      "id": "01-opening",
+      "start": 0.0,
+      "speech_start": 1.8,
+      "speech_end": 23.5,
+      "end": 24.08
+    },
+    {
+      "id": "02-tonight",
+      "start": 24.08,
+      "speech_start": 24.66,
+      "speech_end": 42.24,
+      "end": 42.71
+    },
+    {
+      "id": "03-personalities",
+      "start": 42.71,
+      "speech_start": 43.18,
+      "speech_end": 82.8,
+      "end": 83.49
+    },
+    {
+      "id": "04-schedules",
+      "start": 83.49,
+      "speech_start": 84.18,
+      "speech_end": 108.12,
+      "end": 108.66
+    },
+    {
+      "id": "05-freedom",
+      "start": 108.66,
+      "speech_start": 109.2,
+      "speech_end": 134.44,
+      "end": 134.93
+    },
+    {
+      "id": "06-accessibility",
+      "start": 134.93,
+      "speech_start": 135.42,
+      "speech_end": 167.16,
+      "end": 167.86
+    },
+    {
+      "id": "07-privacy",
+      "start": 167.86,
+      "speech_start": 168.56,
+      "speech_end": 183.36,
+      "end": 183.96
+    },
+    {
+      "id": "08-closing",
+      "start": 183.96,
+      "speech_start": 184.56,
+      "speech_end": 191.4,
+      "end": 195.067
+    }
+  ]
+}

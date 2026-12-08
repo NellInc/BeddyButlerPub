@@ -1,0 +1,15 @@
+Beddy Butler is a free, native Mac menu bar companion with a simple mission: helping night owls end the evening with grace. Ten years after the original release, it returns lovingly rebuilt from the ground up for today's Macs, preserving all the charm of the classic character while rethinking everything around him for modern macOS.
+
+Beddy lives quietly in your menu bar until the hour arrives. One left click reveals your Tonight card: your next nudge, active personality, schedule progress, and quick controls to snooze, pause, or wrap up for the night. A right click opens every command without cluttering your desktop.
+
+When bedtime approaches, you choose how firmly he may insist. Begin with the Shy Butler for a discreet, courteous hint. Step up to Insistent when politeness alone is not getting through. Or let the theatrical Zombie Butler remind you how tomorrow might feel if you stay up far too late. Turn on Progressive mode, and he gently escalates after every few reminders before resetting fresh for the next evening. Every voice comes from ninety-one preserved original recordings, restored into one hundred and three clear, balanced clips, with the longest Zombie monologues cleanly split at natural silences so every nudge stays brief.
+
+Real weeks rarely fit a rigid template. Beddy Butler lets you name two independent schedules and assign any weekdays to either, whether for weekends, observances, or late evenings. Need a rotating roster? Build a repeating cycle of active and rest nights from any anchor date. Windows cross midnight effortlessly, and reminder timing varies naturally so nudges never feel robotic.
+
+When plans change, a one-night adjustment overrides tonight alone, even on a normally inactive night, leaving your regular routine untouched. Remembered ten, twenty, thirty, or sixty-minute snoozes, one-click pause, and finish-tonight controls keep you in command. Because every schedule is calendar-based, time-zone travel, daylight saving, sleep, and wake all recalculate automatically.
+
+A bedtime reminder never has to depend on hearing. Choose sound, a persistent visual menu-bar badge that waits across relaunches until acknowledged, or both together, paired with optional silent Notification Centre alerts offering Acknowledge, Snooze, and Pause actions. It works naturally with Mac screen readers, full keyboard control, and calmer display settings if you prefer less motion or less glass transparency, while the butler himself comes to life with smooth, storybook-style animation.
+
+Best of all, your bedtime is strictly your business. There is no account to create, no ads, no tracking, and the app cannot even connect to the internet. Everything stays safely on your Mac, protected by Apple's built-in privacy safeguards.
+
+Put tomorrow's you to bed. Download Beddy Butler free on the Mac App Store, or visit beddybutler.com.

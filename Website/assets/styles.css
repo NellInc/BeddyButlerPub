@@ -479,7 +479,7 @@ footer > p { text-align:right; }
 .explainer-head h2 { margin: 0; font-size: clamp(36px, 4.1vw, 56px); line-height: 1.08; letter-spacing: -.03em; }
 .explainer-frame { position: relative; max-width: 1040px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); overflow: hidden; background: #040b18; box-shadow: 0 34px 90px rgba(0, 0, 0, .52), 0 0 0 1px rgba(128, 198, 255, .08); }
 .explainer-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #040b18; }
-.explainer-overlay { position: absolute; inset: 0; display: grid; place-items: center; gap: 12px; align-content: center; border: 0; padding: 0; background: radial-gradient(circle at 50% 50%, rgba(6, 17, 38, .22), rgba(3, 9, 22, .56)); color: var(--ink); cursor: pointer; transition: background .2s ease; }
+.explainer-overlay { position: absolute; inset: 0; display: grid; place-items: center; gap: 10px; align-content: center; border: 0; padding: 0 0 68px; background: radial-gradient(circle at 50% 44%, rgba(6, 17, 38, .18), rgba(3, 9, 22, .52)); color: var(--ink); cursor: pointer; transition: background .2s ease; }
 .explainer-overlay[hidden] { display: none; }
 .explainer-overlay:hover { background: radial-gradient(circle at 50% 50%, rgba(6, 17, 38, .12), rgba(3, 9, 22, .44)); }
 .explainer-play-btn { display: grid; place-items: center; width: 82px; height: 82px; padding-left: 4px; border: 1px solid rgba(169, 221, 255, .45); border-radius: 50%; background: rgba(15, 31, 58, .86); color: var(--ink); box-shadow: 0 18px 48px rgba(0, 0, 0, .48); backdrop-filter: blur(16px); transition: transform .2s ease, background .2s ease, border-color .2s ease; }
