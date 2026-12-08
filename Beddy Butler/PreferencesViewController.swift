@@ -1717,27 +1717,32 @@ struct PreferencesView: View {
         }
     }
 
-    private func settingBinding<Value>(
-        _ keyPath: KeyPath<AppSettings, Value>,
-        _ update: @escaping @MainActor (Value) -> Void
-    ) -> Binding<Value> {
-        Binding(get: { settings[keyPath: keyPath] }, set: update)
-    }
-
     private var frequencyBinding: Binding<Double> {
-        settingBinding(\.frequencyMinutes, settings.updateFrequencyMinutes)
+        Binding(
+            get: { settings.frequencyMinutes },
+            set: { settings.updateFrequencyMinutes($0) }
+        )
     }
 
     private var personalityBinding: Binding<ButlerPersonality> {
-        settingBinding(\.personality, settings.updatePersonality)
+        Binding(
+            get: { settings.personality },
+            set: { settings.updatePersonality($0) }
+        )
     }
 
     private var progressiveBinding: Binding<Bool> {
-        settingBinding(\.progressiveMode, settings.updateProgressiveMode)
+        Binding(
+            get: { settings.progressiveMode },
+            set: { settings.updateProgressiveMode($0) }
+        )
     }
 
     private var alternateScheduleBinding: Binding<Bool> {
-        settingBinding(\.alternateScheduleEnabled, settings.updateAlternateScheduleEnabled)
+        Binding(
+            get: { settings.alternateScheduleEnabled },
+            set: { settings.updateAlternateScheduleEnabled($0) }
+        )
     }
 
     private var tonightOverrideBinding: Binding<Bool> {
