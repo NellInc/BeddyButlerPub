@@ -2,7 +2,7 @@
 
 Beddy Butler is an original macOS menu bar companion, first released in 2016 and now rebuilt in Swift 6. It nudges you toward bed with increasingly persuasive voice reminders, visual reminders, or both. It is completely free.
 
-**Current release candidate:** Beddy Butler 2.0.4 (build 616)
+**Current release candidate:** Beddy Butler 2.0.6 (build 618)
 
 **Design and engineering by Nell Watson and David Garces.**
 
@@ -20,8 +20,8 @@ The current edition preserves the original artwork and all 91 source recordings 
 - A one-night adjustment that temporarily replaces the regular window, including on a normally inactive night.
 - Automatic recalculation after time-zone changes, daylight-saving changes, system clock changes, sleep, and wake.
 - Randomised reminder timing from the chosen base frequency up to 70 percent later.
-- Shy, Insistent, and Zombie personalities with 103 peak-safe, loudness-balanced release clips derived from 91 preserved recordings.
-- Five overlong Zombie recordings split at natural silences, keeping every playable Zombie nudge under 10 seconds.
+- Shy, Insistent, and Zombie personalities with 86 peak-safe, loudness-balanced release clips derived from 91 preserved recordings.
+- Redundant composite takes and duplicate clips omitted and `Zombie.09` cleanly trimmed, keeping every playable Zombie nudge complete and under 10 seconds.
 - Progressive mode, which escalates after every two or three reminders and resets for each bedtime window.
 - Sound, a persistent visual menu-bar badge, or both, so bedtime nudges do not depend on hearing.
 - Optional silent local Notification Centre alerts with Acknowledge, Snooze, and Pause actions.
@@ -83,8 +83,8 @@ Validate a finished application bundle before packaging or upload:
 ```sh
 python3 Tools/validate_app_bundle.py \
   "/path/to/Beddy Butler.app" \
-  --version 2.0.4 \
-  --build 616 \
+  --version 2.0.6 \
+  --build 618 \
   --require-universal
 ```
 
@@ -98,7 +98,7 @@ archive before Xcode applies managed distribution signing during export or uploa
 Create a signed local beta with the installed Developer ID identity:
 
 ```sh
-Tools/release.sh 2.0.4 616 --local
+Tools/release.sh 2.0.6 618 --local
 ```
 
 There is no default distribution mode. `--local` must be written explicitly. For a notarized release, first store a `beddy-butler-notary` notarytool Keychain profile, obtain Nell's approval for the exact clean commit, version, and build, set `BEDDY_NOTARIZATION_APPROVAL` to `NOTARIZE:<40-character-commit>:<version>:<build>`, then use `--notarized`. The release script validates the built bundle, notarizes and staples the app, builds and notarizes a drag-to-Applications disk image, creates a ZIP, and writes SHA-256 checksums. The existing rights record is retained in the release checklist; publication of each exact candidate still requires explicit approval.
@@ -106,8 +106,8 @@ There is no default distribution mode. `--local` must be written explicitly. For
 Prepare a Mac App Store build:
 
 ```sh
-Tools/app_store_release.sh --preflight 2.0.4 616
-Tools/app_store_release.sh --upload 2.0.4 616
+Tools/app_store_release.sh --preflight 2.0.6 618
+Tools/app_store_release.sh --upload 2.0.6 618
 ```
 
 Release scripts require a clean Git working tree and rerun formatting, metadata,
@@ -174,7 +174,7 @@ Two local runtime probes supplement XCTest. `Tools/runtime_smoke_test.swift` con
 
 `Tools/capture_acceptance_states.swift` adds an exact-executable ten-state image matrix with isolated defaults, SHA-256 manifest binding, empty-frame rejection, and state-diversity checks. Its Tonight renders are suitable for visual inspection. Its complete-form Preferences renders expose every production section, but AppKit-backed controls can show placeholders without a live window, so they supplement rather than replace exact-candidate native-window acceptance.
 
-The source recordings are stored unchanged in `Audio Sources/Originals`. `Tools/prepare_audio.py` reproducibly creates the release assets, while its `--check` mode verifies inventory, hashes, decoding, and clip duration without modifying files. `Audio Sources/PROCESSING_REPORT.json` records every source hash, splice, gain adjustment, output duration, and measured level.
+The source recordings are stored unchanged in `Audio Sources/Originals`. `Tools/prepare_audio.py` reproducibly creates the release assets, while its `--check` mode verifies inventory, hashes, decoding, and clip duration without modifying files. `Audio Sources/PROCESSING_REPORT.json` records every source hash, trim, omitted duplicate, gain adjustment, output duration, and measured level.
 
 ## Project history
 

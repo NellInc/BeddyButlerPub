@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_BUNDLE_ID = "com.nellwatson.Beddy-Butler"
 EXPECTED_TEAM_ID = "BBYYCBH7EW"
-EXPECTED_AUDIO_COUNT = 103
+EXPECTED_AUDIO_COUNT = 86
 EXPECTED_PRIVACY_REASON = "CA92.1"
 CANONICAL_AUDIO = ROOT / "Beddy Butler" / "Sounds"
 ALLOWED_SIGNED_ENTITLEMENTS = {

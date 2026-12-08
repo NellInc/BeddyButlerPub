@@ -8,6 +8,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
 import json
+import re
+import shutil
+import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -22,6 +25,65 @@ CONTENT_SECURITY_POLICY = (
 )
 # Non-executable script types that CSP does not govern.
 DATA_SCRIPT_TYPES = {"application/ld+json", "application/json"}
+SHIPPED_EXPLAINER_MP4 = SITE / "assets" / "beddy-butler-explainer.mp4"
+SKIP_SCAN_DIRS = {"node_modules", "vendor", "_backups", "archive"}
+SMELL_EYEBROW_CLASSES = {
+    "eyebrow",
+    "kicker",
+    "section-kicker",
+    "overline",
+    "section-label",
+}
+SMELL_TELEMETRY_CLASSES = {
+    "animate-pulse",
+    "animate-ping",
+    "pulse-dot",
+    "status-dot",
+}
+SMELL_PALETTE_CLASSES = {"aurora", "indigo-500", "violet-500"}
+SMELL_UI_EMOJIS = "🚀✨💡🔥🎯⚡📊"
+SMELL_TELEMETRY_TEXT_RE = re.compile(
+    r"\b(?:system online|live telemetry)\b", re.IGNORECASE
+)
+SMELL_HYPE_COPY_RE = re.compile(
+    r"\b(?:supercharge|unleash|revolutioni[sz]e|cutting-edge|next-generation)\b"
+    r"|it['’]s not just a\b",
+    re.IGNORECASE,
+)
+SMELL_STACK_LEAK_RE = re.compile(
+    r"\b(?:built with (?:react|vite|hugo|next\.js|tailwind|svelte)"
+    r"|100% client-side webassembly)\b",
+    re.IGNORECASE,
+)
+SMELL_CSS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "decorative eyebrow/kicker selector",
+        re.compile(
+            r"\.(?:eyebrow|kicker|section-kicker|overline|section-label)(?![a-zA-Z0-9_-])"
+        ),
+    ),
+    (
+        "pulsing status/telemetry selector",
+        re.compile(
+            r"\.(?:animate-pulse|animate-ping|pulse-dot|status-dot)(?![a-zA-Z0-9_-])"
+        ),
+    ),
+    (
+        "generic purple/indigo/aurora palette smell",
+        re.compile(
+            r"#(?:6366f1|8b5cf6|7c3aed)(?![0-9a-fA-F])"
+            r"|\.(?:aurora|indigo-500|violet-500)(?![a-zA-Z0-9_-])"
+            r"|\b(?:FloatingOrbs|MorphBlob)\b",
+            re.IGNORECASE,
+        ),
+    ),
+]
+VTT_CUE_RE = re.compile(
+    r"(?:(\d{1,2}):)?(\d{2}):(\d{2}\.\d{3})\s*-->\s*"
+    r"(?:(\d{1,2}):)?(\d{2}):(\d{2}\.\d{3})"
+)
+VIDEO_CODECS = {"h264", "hevc", "av1", "vp9"}
+AUDIO_CODECS = {"aac", "opus"}
 
 
 class PageParser(HTMLParser):
@@ -46,9 +108,20 @@ class PageParser(HTMLParser):
         self.data_script_depth = 0
         self.current_data_script: list[str] = []
         self.data_scripts: list[str] = []
+        self.class_tokens: set[str] = set()
+        self.ui_control_depth = 0
+        self.ui_control_texts: list[str] = []
+        self._non_visible_depth = 0
+        self.visible_text_parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
+        if values.get("class"):
+            self.class_tokens.update((values["class"] or "").split())
+        if tag in {"h1", "h2", "h3", "h4", "button", "nav"}:
+            self.ui_control_depth += 1
+        if tag in {"script", "style"}:
+            self._non_visible_depth += 1
         if tag == "html":
             self.has_language = bool(values.get("lang"))
         if tag == "a" and values.get("href"):
@@ -111,6 +184,10 @@ class PageParser(HTMLParser):
             self.main_count += 1
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in {"h1", "h2", "h3", "h4", "button", "nav"}:
+            self.ui_control_depth = max(0, self.ui_control_depth - 1)
+        if tag in {"script", "style"}:
+            self._non_visible_depth = max(0, self._non_visible_depth - 1)
         if tag == "title":
             self.title_depth = max(0, self.title_depth - 1)
         elif tag == "script" and self.data_script_depth:
@@ -123,6 +200,10 @@ class PageParser(HTMLParser):
             self.title += data
         if self.data_script_depth:
             self.current_data_script.append(data)
+        if not self._non_visible_depth:
+            if self.ui_control_depth:
+                self.ui_control_texts.append(data)
+            self.visible_text_parts.append(data)
 
 
 def local_target(
@@ -180,6 +261,268 @@ def stale_sitemap_dates(sitemap: ET.ElementTree, namespace: dict[str, str]) -> l
                 f"sitemap.xml: lastmod {lastmod} for {location} is older than "
                 f"its last commit on {committed}"
             )
+    return errors
+
+
+def mp4_top_level_boxes(path: Path) -> list[tuple[str, int, int]]:
+    """Return ordered top-level (type, offset, size) ISO BMFF boxes in pure Python."""
+    boxes: list[tuple[str, int, int]] = []
+    file_size = path.stat().st_size
+    with path.open("rb") as handle:
+        offset = 0
+        while offset + 8 <= file_size:
+            handle.seek(offset)
+            header = handle.read(8)
+            if len(header) < 8:
+                break
+            box_size, box_type = struct.unpack(">I4s", header)
+            if box_size == 1:
+                ext = handle.read(8)
+                if len(ext) < 8:
+                    break
+                box_size = struct.unpack(">Q", ext)[0]
+            elif box_size == 0:
+                box_size = file_size - offset
+            boxes.append((box_type.decode("latin1"), offset, box_size))
+            if box_size < 8:
+                break
+            offset += box_size
+    return boxes
+
+
+def mp4_mvhd_duration(path: Path, moov_offset: int, moov_size: int) -> float | None:
+    """Read MP4 container duration from moov/mvhd as a pure-Python fallback."""
+    moov_end = moov_offset + moov_size
+    with path.open("rb") as handle:
+        offset = moov_offset + 8
+        while offset + 8 <= moov_end:
+            handle.seek(offset)
+            header = handle.read(8)
+            if len(header) < 8:
+                break
+            box_size, box_type = struct.unpack(">I4s", header)
+            header_len = 8
+            if box_size == 1:
+                ext = handle.read(8)
+                if len(ext) < 8:
+                    break
+                box_size = struct.unpack(">Q", ext)[0]
+                header_len = 16
+            elif box_size == 0:
+                box_size = moov_end - offset
+            if box_type == b"mvhd":
+                payload = handle.read(min(box_size - header_len, 32))
+                if len(payload) >= 20 and payload[0] == 0:
+                    timescale, duration = struct.unpack(">II", payload[12:20])
+                    return duration / timescale if timescale else None
+                if len(payload) >= 32 and payload[0] == 1:
+                    timescale, duration = struct.unpack(">IQ", payload[20:32])
+                    return duration / timescale if timescale else None
+                return None
+            if box_size < 8:
+                break
+            offset += box_size
+    return None
+
+
+def vtt_last_cue_end(path: Path) -> float | None:
+    """Return the final cue end timestamp in seconds from a WebVTT file."""
+    last_end: float | None = None
+    for match in VTT_CUE_RE.finditer(path.read_text(encoding="utf-8")):
+        hours = int(match.group(4) or 0)
+        minutes = int(match.group(5))
+        seconds = float(match.group(6))
+        end_seconds = hours * 3600 + minutes * 60 + seconds
+        if last_end is None or end_seconds > last_end:
+            last_end = end_seconds
+    return last_end
+
+
+def validate_explainer_media() -> list[str]:
+    """Verify shipped MP4 faststart layout, A/V streams, and VTT duration parity."""
+    errors: list[str] = []
+    if not SHIPPED_EXPLAINER_MP4.is_file():
+        errors.append(
+            f"Missing shipped explainer video: {SHIPPED_EXPLAINER_MP4.relative_to(ROOT)}"
+        )
+
+    mp4_files = sorted(
+        path
+        for path in SITE.rglob("*.mp4")
+        if not (SKIP_SCAN_DIRS & set(path.relative_to(SITE).parts))
+    )
+    ffprobe_bin = shutil.which("ffprobe")
+
+    for mp4_path in mp4_files:
+        rel = mp4_path.relative_to(ROOT)
+        if mp4_path.stat().st_size == 0:
+            errors.append(f"{rel}: MP4 file is empty")
+            continue
+
+        boxes = mp4_top_level_boxes(mp4_path)
+        box_types = [box_type for box_type, _, _ in boxes]
+        if "moov" not in box_types or "mdat" not in box_types:
+            errors.append(
+                f"{rel}: MP4 is missing required moov/mdat atoms (found {box_types})"
+            )
+            continue
+        if box_types.index("moov") > box_types.index("mdat"):
+            errors.append(
+                f"{rel}: MP4 is not faststart-optimised (moov must appear before mdat; "
+                f"found {box_types})"
+            )
+
+        moov_entry = next(entry for entry in boxes if entry[0] == "moov")
+        container_dur = mp4_mvhd_duration(mp4_path, moov_entry[1], moov_entry[2])
+
+        vtt_path = mp4_path.with_suffix(".vtt")
+        last_vtt_end: float | None = None
+        if vtt_path.is_file():
+            last_vtt_end = vtt_last_cue_end(vtt_path)
+            if last_vtt_end is None:
+                errors.append(
+                    f"{vtt_path.relative_to(ROOT)}: WebVTT contains no valid cue timestamps"
+                )
+
+        if ffprobe_bin:
+            proc = subprocess.run(
+                [
+                    ffprobe_bin,
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration:stream=codec_type,codec_name,duration",
+                    "-of",
+                    "json",
+                    str(mp4_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode != 0:
+                errors.append(
+                    f"{rel}: ffprobe failed ({proc.stderr.strip() or proc.returncode})"
+                )
+            else:
+                probe = json.loads(proc.stdout or "{}")
+                streams = probe.get("streams", [])
+                fmt_dur_raw = (probe.get("format") or {}).get("duration")
+                if fmt_dur_raw is not None:
+                    container_dur = float(fmt_dur_raw)
+
+                video_streams = [s for s in streams if s.get("codec_type") == "video"]
+                audio_streams = [s for s in streams if s.get("codec_type") == "audio"]
+                if not video_streams:
+                    errors.append(f"{rel}: MP4 is missing a video stream")
+                else:
+                    vcodec = (video_streams[0].get("codec_name") or "").lower()
+                    if vcodec not in VIDEO_CODECS:
+                        errors.append(
+                            f"{rel}: unexpected video codec {vcodec!r} "
+                            f"(expected one of {sorted(VIDEO_CODECS)})"
+                        )
+                if not audio_streams:
+                    errors.append(f"{rel}: MP4 is missing an audio stream")
+                else:
+                    acodec = (audio_streams[0].get("codec_name") or "").lower()
+                    if acodec not in AUDIO_CODECS:
+                        errors.append(
+                            f"{rel}: unexpected audio codec {acodec!r} "
+                            f"(expected one of {sorted(AUDIO_CODECS)})"
+                        )
+
+                if video_streams and audio_streams:
+                    vdur_raw = video_streams[0].get("duration") or fmt_dur_raw
+                    adur_raw = audio_streams[0].get("duration") or fmt_dur_raw
+                    if vdur_raw is not None and adur_raw is not None:
+                        vdur = float(vdur_raw)
+                        adur = float(adur_raw)
+                        if vdur <= 0 or adur <= 0:
+                            errors.append(
+                                f"{rel}: non-positive stream duration "
+                                f"(video={vdur:.2f}s, audio={adur:.2f}s)"
+                            )
+                        elif abs(vdur - adur) > 3.5:
+                            errors.append(
+                                f"{rel}: video/audio duration mismatch "
+                                f"(video={vdur:.2f}s, audio={adur:.2f}s, diff={abs(vdur - adur):.2f}s > 3.5s)"
+                            )
+
+        if last_vtt_end is not None and container_dur is not None:
+            if container_dur < last_vtt_end - 0.5:
+                errors.append(
+                    f"{rel}: MP4 duration ({container_dur:.2f}s) is shorter than "
+                    f"final VTT cue end ({last_vtt_end:.2f}s)"
+                )
+            elif container_dur - last_vtt_end > 20.0:
+                errors.append(
+                    f"{rel}: MP4 duration ({container_dur:.2f}s) diverges from "
+                    f"final VTT cue end ({last_vtt_end:.2f}s) by {container_dur - last_vtt_end:.2f}s"
+                )
+
+    return errors
+
+
+def validate_llm_ui_smells(parsed_pages: dict[Path, PageParser]) -> list[str]:
+    """Reject high-confidence LLM UI smells across shipped Website HTML and CSS."""
+    errors: list[str] = []
+    for page, parser in sorted(parsed_pages.items()):
+        if SKIP_SCAN_DIRS & set(page.relative_to(SITE).parts):
+            continue
+        rel = page.relative_to(ROOT)
+
+        bad_eyebrows = sorted(parser.class_tokens & SMELL_EYEBROW_CLASSES)
+        if bad_eyebrows:
+            errors.append(
+                f"{rel}: LLM UI smell (decorative eyebrow/kicker class: {bad_eyebrows})"
+            )
+        bad_telemetry = sorted(parser.class_tokens & SMELL_TELEMETRY_CLASSES)
+        if bad_telemetry:
+            errors.append(
+                f"{rel}: LLM UI smell (pulsing status/telemetry class: {bad_telemetry})"
+            )
+        bad_palette = sorted(parser.class_tokens & SMELL_PALETTE_CLASSES)
+        if bad_palette:
+            errors.append(
+                f"{rel}: LLM UI smell (generic purple/indigo/aurora class: {bad_palette})"
+            )
+
+        ui_emojis = sorted(
+            {
+                ch
+                for text in parser.ui_control_texts
+                for ch in text
+                if ch in SMELL_UI_EMOJIS
+            }
+        )
+        if ui_emojis:
+            errors.append(
+                f"{rel}: LLM UI smell (decorative emoji in heading/button/nav: {ui_emojis})"
+            )
+
+        visible_text = " ".join(parser.visible_text_parts)
+        for label, pattern in (
+            ("static telemetry badge copy", SMELL_TELEMETRY_TEXT_RE),
+            ("stack/framework leakage copy", SMELL_STACK_LEAK_RE),
+            ("performative startup hype copy", SMELL_HYPE_COPY_RE),
+        ):
+            match = pattern.search(visible_text)
+            if match:
+                errors.append(
+                    f"{rel}: LLM UI smell ({label}: {match.group(0)!r})"
+                )
+
+    for css_path in sorted(SITE.rglob("*.css")):
+        if SKIP_SCAN_DIRS & set(css_path.relative_to(SITE).parts):
+            continue
+        rel = css_path.relative_to(ROOT)
+        css_text = css_path.read_text(encoding="utf-8")
+        for label, pattern in SMELL_CSS_PATTERNS:
+            match = pattern.search(css_text)
+            if match:
+                errors.append(f"{rel}: LLM UI smell ({label}: {match.group(0)!r})")
+
     return errors
 
 
@@ -423,6 +766,9 @@ def main() -> int:
     cname = (SITE / "CNAME").read_text(encoding="utf-8").strip()
     if cname != "www.beddybutler.com":
         errors.append(f"CNAME: expected www.beddybutler.com, found {cname!r}")
+
+    errors.extend(validate_explainer_media())
+    errors.extend(validate_llm_ui_smells(parsed_pages))
 
     if errors:
         print("\n".join(f"ERROR: {error}" for error in errors), file=sys.stderr)

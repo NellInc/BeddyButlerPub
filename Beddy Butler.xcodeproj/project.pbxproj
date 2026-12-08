@@ -55,7 +55,6 @@
 		2D5ECA441C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9E91C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 */; };
 		2D5ECA451C26F034005C9E1A /* 20151210 - Nell Watson - Shy.17.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9EA1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.17.mp3 */; };
 		2D5ECA461C26F034005C9E1A /* 20151210 - Nell Watson - Shy.18.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9EB1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.18.mp3 */; };
-		2D5ECA471C26F034005C9E1A /* 20151210 - Nell Watson - Shy.19.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9EC1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.19.mp3 */; };
 		2D5ECA481C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.01.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9ED1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.01.mp3 */; };
 		2D5ECA491C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.02.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9EE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.02.mp3 */; };
 		2D5ECA4A1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.03.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9EF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.03.mp3 */; };
@@ -72,10 +71,6 @@
 		2D5ECA551C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.14.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FA1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.14.mp3 */; };
 		2D5ECA561C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.15.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FB1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.15.mp3 */; };
 		2D5ECA571C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.16.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FC1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.16.mp3 */; };
-		2D5ECA581C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.17.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FD1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.17.mp3 */; };
-		2D5ECA591C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.18.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.18.mp3 */; };
-		2D5ECA5A1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.19.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5EC9FF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.19.mp3 */; };
-		2D5ECA5B1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.20.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5ECA001C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.20.mp3 */; };
 		2D5ECA5C1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.21.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5ECA011C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.21.mp3 */; };
 		2D5ECA5D1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.22.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5ECA021C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.22.mp3 */; };
 		2D5ECA5E1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.23.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 2D5ECA031C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.23.mp3 */; };
@@ -119,18 +114,6 @@
 		2DC767031B78D25F00866072 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2DC767021B78D25F00866072 /* Images.xcassets */; };
 		2DC767121B78D25F00866072 /* Beddy_ButlerWallClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC767111B78D25F00866072 /* Beddy_ButlerWallClockTests.swift */; };
 		2DCCAA221BD76EED00F96405 /* Beddy_ButlerLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCCAA211BD76EED00F96405 /* Beddy_ButlerLoginTests.swift */; };
-		A17B00000000000000000001 /* 20151210 - Nell Watson - Zombie.09b.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000001 /* 20151210 - Nell Watson - Zombie.09b.mp3 */; };
-		A17B00000000000000000002 /* 20151210 - Nell Watson - Zombie.09c.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000002 /* 20151210 - Nell Watson - Zombie.09c.mp3 */; };
-		A17B00000000000000000003 /* 20151210 - Nell Watson - Zombie.17b.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000003 /* 20151210 - Nell Watson - Zombie.17b.mp3 */; };
-		A17B00000000000000000004 /* 20151210 - Nell Watson - Zombie.17c.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000004 /* 20151210 - Nell Watson - Zombie.17c.mp3 */; };
-		A17B00000000000000000005 /* 20151210 - Nell Watson - Zombie.18b.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000005 /* 20151210 - Nell Watson - Zombie.18b.mp3 */; };
-		A17B00000000000000000006 /* 20151210 - Nell Watson - Zombie.18c.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000006 /* 20151210 - Nell Watson - Zombie.18c.mp3 */; };
-		A17B00000000000000000007 /* 20151210 - Nell Watson - Zombie.18d.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000007 /* 20151210 - Nell Watson - Zombie.18d.mp3 */; };
-		A17B00000000000000000008 /* 20151210 - Nell Watson - Zombie.19b.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000008 /* 20151210 - Nell Watson - Zombie.19b.mp3 */; };
-		A17B00000000000000000009 /* 20151210 - Nell Watson - Zombie.19c.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F00000000000000000009 /* 20151210 - Nell Watson - Zombie.19c.mp3 */; };
-		A17B0000000000000000000A /* 20151210 - Nell Watson - Zombie.19d.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F0000000000000000000A /* 20151210 - Nell Watson - Zombie.19d.mp3 */; };
-		A17B0000000000000000000B /* 20151210 - Nell Watson - Zombie.19e.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F0000000000000000000B /* 20151210 - Nell Watson - Zombie.19e.mp3 */; };
-		A17B0000000000000000000C /* 20151210 - Nell Watson - Zombie.20b.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = A17F0000000000000000000C /* 20151210 - Nell Watson - Zombie.20b.mp3 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -192,7 +175,6 @@
 		2D5EC9E91C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Shy.16.mp3"; path = "Sounds/20151210 - Nell Watson - Shy.16.mp3"; sourceTree = "<group>"; };
 		2D5EC9EA1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.17.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Shy.17.mp3"; path = "Sounds/20151210 - Nell Watson - Shy.17.mp3"; sourceTree = "<group>"; };
 		2D5EC9EB1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.18.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Shy.18.mp3"; path = "Sounds/20151210 - Nell Watson - Shy.18.mp3"; sourceTree = "<group>"; };
-		2D5EC9EC1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.19.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Shy.19.mp3"; path = "Sounds/20151210 - Nell Watson - Shy.19.mp3"; sourceTree = "<group>"; };
 		2D5EC9ED1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.01.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.01.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.01.mp3"; sourceTree = "<group>"; };
 		2D5EC9EE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.02.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.02.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.02.mp3"; sourceTree = "<group>"; };
 		2D5EC9EF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.03.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.03.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.03.mp3"; sourceTree = "<group>"; };
@@ -209,10 +191,6 @@
 		2D5EC9FA1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.14.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.14.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.14.mp3"; sourceTree = "<group>"; };
 		2D5EC9FB1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.15.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.15.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.15.mp3"; sourceTree = "<group>"; };
 		2D5EC9FC1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.16.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.16.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.16.mp3"; sourceTree = "<group>"; };
-		2D5EC9FD1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.17.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.17.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.17.mp3"; sourceTree = "<group>"; };
-		2D5EC9FE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.18.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.18.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.18.mp3"; sourceTree = "<group>"; };
-		2D5EC9FF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.19.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.19.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.19.mp3"; sourceTree = "<group>"; };
-		2D5ECA001C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.20.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.20.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.20.mp3"; sourceTree = "<group>"; };
 		2D5ECA011C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.21.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.21.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.21.mp3"; sourceTree = "<group>"; };
 		2D5ECA021C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.22.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.22.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.22.mp3"; sourceTree = "<group>"; };
 		2D5ECA031C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.23.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.23.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.23.mp3"; sourceTree = "<group>"; };
@@ -261,18 +239,6 @@
 		2DC767111B78D25F00866072 /* Beddy_ButlerWallClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Beddy_ButlerWallClockTests.swift; sourceTree = "<group>"; };
 		2DCCAA211BD76EED00F96405 /* Beddy_ButlerLoginTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Beddy_ButlerLoginTests.swift; sourceTree = "<group>"; };
 		2DD3490E1BAEC1B30097D9E5 /* Beddy Butler.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Beddy Butler.entitlements"; sourceTree = "<group>"; };
-		A17F00000000000000000001 /* 20151210 - Nell Watson - Zombie.09b.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.09b.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.09b.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000002 /* 20151210 - Nell Watson - Zombie.09c.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.09c.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.09c.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000003 /* 20151210 - Nell Watson - Zombie.17b.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.17b.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.17b.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000004 /* 20151210 - Nell Watson - Zombie.17c.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.17c.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.17c.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000005 /* 20151210 - Nell Watson - Zombie.18b.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.18b.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.18b.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000006 /* 20151210 - Nell Watson - Zombie.18c.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.18c.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.18c.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000007 /* 20151210 - Nell Watson - Zombie.18d.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.18d.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.18d.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000008 /* 20151210 - Nell Watson - Zombie.19b.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.19b.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.19b.mp3"; sourceTree = "<group>"; };
-		A17F00000000000000000009 /* 20151210 - Nell Watson - Zombie.19c.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.19c.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.19c.mp3"; sourceTree = "<group>"; };
-		A17F0000000000000000000A /* 20151210 - Nell Watson - Zombie.19d.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.19d.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.19d.mp3"; sourceTree = "<group>"; };
-		A17F0000000000000000000B /* 20151210 - Nell Watson - Zombie.19e.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.19e.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.19e.mp3"; sourceTree = "<group>"; };
-		A17F0000000000000000000C /* 20151210 - Nell Watson - Zombie.20b.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "20151210 - Nell Watson - Zombie.20b.mp3"; path = "Sounds/20151210 - Nell Watson - Zombie.20b.mp3"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -332,7 +298,6 @@
 				2D5EC9E91C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 */,
 				2D5EC9EA1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.17.mp3 */,
 				2D5EC9EB1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.18.mp3 */,
-				2D5EC9EC1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.19.mp3 */,
 				2D5EC9ED1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.01.mp3 */,
 				2D5EC9EE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.02.mp3 */,
 				2D5EC9EF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.03.mp3 */,
@@ -342,8 +307,6 @@
 				2D5EC9F31C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.07.mp3 */,
 				2D5EC9F41C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.08.mp3 */,
 				2D5EC9F51C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.09.mp3 */,
-				A17F00000000000000000001 /* 20151210 - Nell Watson - Zombie.09b.mp3 */,
-				A17F00000000000000000002 /* 20151210 - Nell Watson - Zombie.09c.mp3 */,
 				2D5EC9F61C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.10.mp3 */,
 				2D5EC9F71C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.11.mp3 */,
 				2D5EC9F81C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.12.mp3 */,
@@ -351,20 +314,6 @@
 				2D5EC9FA1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.14.mp3 */,
 				2D5EC9FB1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.15.mp3 */,
 				2D5EC9FC1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.16.mp3 */,
-				2D5EC9FD1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.17.mp3 */,
-				A17F00000000000000000003 /* 20151210 - Nell Watson - Zombie.17b.mp3 */,
-				A17F00000000000000000004 /* 20151210 - Nell Watson - Zombie.17c.mp3 */,
-				2D5EC9FE1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.18.mp3 */,
-				A17F00000000000000000005 /* 20151210 - Nell Watson - Zombie.18b.mp3 */,
-				A17F00000000000000000006 /* 20151210 - Nell Watson - Zombie.18c.mp3 */,
-				A17F00000000000000000007 /* 20151210 - Nell Watson - Zombie.18d.mp3 */,
-				2D5EC9FF1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.19.mp3 */,
-				A17F00000000000000000008 /* 20151210 - Nell Watson - Zombie.19b.mp3 */,
-				A17F00000000000000000009 /* 20151210 - Nell Watson - Zombie.19c.mp3 */,
-				A17F0000000000000000000A /* 20151210 - Nell Watson - Zombie.19d.mp3 */,
-				A17F0000000000000000000B /* 20151210 - Nell Watson - Zombie.19e.mp3 */,
-				2D5ECA001C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.20.mp3 */,
-				A17F0000000000000000000C /* 20151210 - Nell Watson - Zombie.20b.mp3 */,
 				2D5ECA011C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.21.mp3 */,
 				2D5ECA021C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.22.mp3 */,
 				2D5ECA031C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.23.mp3 */,
@@ -582,18 +531,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				BBDD00000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
-				A17B00000000000000000001 /* 20151210 - Nell Watson - Zombie.09b.mp3 in Resources */,
-				A17B00000000000000000002 /* 20151210 - Nell Watson - Zombie.09c.mp3 in Resources */,
-				A17B00000000000000000003 /* 20151210 - Nell Watson - Zombie.17b.mp3 in Resources */,
-				A17B00000000000000000004 /* 20151210 - Nell Watson - Zombie.17c.mp3 in Resources */,
-				A17B00000000000000000005 /* 20151210 - Nell Watson - Zombie.18b.mp3 in Resources */,
-				A17B00000000000000000006 /* 20151210 - Nell Watson - Zombie.18c.mp3 in Resources */,
-				A17B00000000000000000007 /* 20151210 - Nell Watson - Zombie.18d.mp3 in Resources */,
-				A17B00000000000000000008 /* 20151210 - Nell Watson - Zombie.19b.mp3 in Resources */,
-				A17B00000000000000000009 /* 20151210 - Nell Watson - Zombie.19c.mp3 in Resources */,
-				A17B0000000000000000000A /* 20151210 - Nell Watson - Zombie.19d.mp3 in Resources */,
-				A17B0000000000000000000B /* 20151210 - Nell Watson - Zombie.19e.mp3 in Resources */,
-				A17B0000000000000000000C /* 20151210 - Nell Watson - Zombie.20b.mp3 in Resources */,
 				2D5ECA341C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.18.mp3 in Resources */,
 				2D5ECA731C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.44.mp3 in Resources */,
 				2D5ECA771C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.48.mp3 in Resources */,
@@ -606,7 +543,6 @@
 				2D5ECA3C1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.08.mp3 in Resources */,
 				2D5ECA781C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.49.mp3 in Resources */,
 				2D5ECA611C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.26.mp3 in Resources */,
-				2D5ECA5B1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.20.mp3 in Resources */,
 				2D5ECA5D1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.22.mp3 in Resources */,
 				2D5ECA551C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.14.mp3 in Resources */,
 				2D5ECA4B1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.04.mp3 in Resources */,
@@ -615,10 +551,8 @@
 				2D5ECA711C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.42.mp3 in Resources */,
 				2D5ECA281C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.06.mp3 in Resources */,
 				2D5ECA381C26F034005C9E1A /* 20151210 - Nell Watson - Shy.04.mp3 in Resources */,
-				2D5ECA5A1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.19.mp3 in Resources */,
 				2D5ECA251C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.03.mp3 in Resources */,
 				2D5ECA3A1C26F034005C9E1A /* 20151210 - Nell Watson - Shy.06.mp3 in Resources */,
-				2D5ECA581C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.17.mp3 in Resources */,
 				2D5ECA2B1C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.09.mp3 in Resources */,
 				2D5ECA2C1C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.10.mp3 in Resources */,
 				2D5ECA4D1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.06.mp3 in Resources */,
@@ -640,7 +574,6 @@
 				2D5ECA2A1C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.08.mp3 in Resources */,
 				2D5ECA6A1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.35.mp3 in Resources */,
 				2D5ECA6D1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.38.mp3 in Resources */,
-				2D5ECA471C26F034005C9E1A /* 20151210 - Nell Watson - Shy.19.mp3 in Resources */,
 				2DC767031B78D25F00866072 /* Images.xcassets in Resources */,
 				2D5ECA6F1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.40.mp3 in Resources */,
 				2D5ECA441C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 in Resources */,
@@ -669,7 +602,6 @@
 				2D5ECA791C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.50.mp3 in Resources */,
 				2D5ECA6B1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.36.mp3 in Resources */,
 				2D5ECA371C26F034005C9E1A /* 20151210 - Nell Watson - Shy.02.mp3 in Resources */,
-				2D5ECA591C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.18.mp3 in Resources */,
 				2D5ECA5F1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.24.mp3 in Resources */,
 				2D5ECA411C26F034005C9E1A /* 20151210 - Nell Watson - Shy.13.mp3 in Resources */,
 				2D5ECA661C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.31.mp3 in Resources */,
@@ -835,14 +767,14 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 616;
+				CURRENT_PROJECT_VERSION = 618;
 				DEVELOPMENT_TEAM = BBYYCBH7EW;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Beddy Butler/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.nellwatson.$(PRODUCT_NAME:rfc1034identifier)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -862,14 +794,14 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 616;
+				CURRENT_PROJECT_VERSION = 618;
 				DEVELOPMENT_TEAM = BBYYCBH7EW;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Beddy Butler/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 2.0.4;
+				MARKETING_VERSION = 2.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.nellwatson.$(PRODUCT_NAME:rfc1034identifier)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

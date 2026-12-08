@@ -6,7 +6,7 @@ Use `COMPLETION_AUDIT.md` for the programme-wide proof matrix. This checklist re
 
 1. Run `zsh Tools/validate_release_source.sh` (Node.js is required for the website behaviour tests), then run the unsigned universal Release build with `SWIFT_TREAT_WARNINGS_AS_ERRORS=YES` and design lint.
 2. Confirm every Zombie release clip is at most 10 seconds and the processing report matches the 91 preserved sources.
-3. Run `python3 Tools/validate_app_bundle.py <app> --version <version> --build <build> --require-universal` and confirm the Release bundle contains all 103 canonical MP3 files with matching SHA-256 content, no source-only recordings, the expected privacy manifest, and both supported architectures.
+3. Run `python3 Tools/validate_app_bundle.py <app> --version <version> --build <build> --require-universal` and confirm the Release bundle contains all 86 canonical MP3 files with matching SHA-256 content, no source-only recordings, the expected privacy manifest, and both supported architectures.
 4. Run `python3 Tools/test_security_posture.py` and confirm App Sandbox, hardened runtime, minimal entitlements, privacy declarations, fixed destinations, and absence of sensitive permissions or network APIs.
 5. Run `python3 Tools/check_large_files.py` and confirm the working tree, staged tree, and recent commit range contain no file larger than 50 MB.
 6. Run `xcrun swift Tools/runtime_smoke_test.swift <path-to-signed-executable>` and confirm the real preferences window appears.
@@ -28,11 +28,11 @@ Use `COMPLETION_AUDIT.md` for the programme-wide proof matrix. This checklist re
 
 ## Mac App Store gate
 
-1. In the existing App Store Connect record (id1197329062) for bundle identifier `com.nellwatson.Beddy-Butler`, create the 2.0.4 version before uploading a build.
+1. In the existing App Store Connect record (id1197329062) for bundle identifier `com.nellwatson.Beddy-Butler`, create the 2.0.6 version before uploading a build.
 2. Accept current developer agreements.
-3. Run `Tools/app_store_release.sh --preflight 2.0.4 616` and resolve every failure.
+3. Run `Tools/app_store_release.sh --preflight 2.0.6 618` and resolve every failure.
 4. Confirm an Apple Distribution certificate or Xcode managed cloud signing is available.
-5. Record Nell's approval for the exact clean commit, version, and build. Set `BEDDY_APP_STORE_UPLOAD_APPROVAL` to `APP_STORE_UPLOAD:<40-character-commit>:2.0.4:616`, run `Tools/app_store_release.sh --upload 2.0.4 616`, and confirm the build finishes processing in App Store Connect.
+5. Record Nell's approval for the exact clean commit, version, and build. Set `BEDDY_APP_STORE_UPLOAD_APPROVAL` to `APP_STORE_UPLOAD:<40-character-commit>:2.0.6:618`, run `Tools/app_store_release.sh --upload 2.0.6 618`, and confirm the build finishes processing in App Store Connect.
 6. Apply the copy and URLs from `AppStore/en-GB`, then upload the six 2880 by 1800 images from `AppStore/Screenshots` in filename order.
 7. Complete the age rating, pricing, territories, export compliance, content rights, and app privacy questionnaires accurately.
 8. Confirm the Marketing, Support, and Privacy URLs return HTTP 200 over HTTPS before submission.

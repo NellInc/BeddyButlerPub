@@ -1719,7 +1719,7 @@ struct PreferencesView: View {
 
     private func settingBinding<Value>(
         _ keyPath: KeyPath<AppSettings, Value>,
-        _ update: @escaping (Value) -> Void
+        _ update: @escaping @MainActor (Value) -> Void
     ) -> Binding<Value> {
         Binding(get: { settings[keyPath: keyPath] }, set: update)
     }

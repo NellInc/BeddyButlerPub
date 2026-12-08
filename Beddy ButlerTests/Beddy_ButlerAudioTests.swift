@@ -109,9 +109,9 @@ final class BeddyButlerAudioTests: XCTestCase {
     func testAllBundledVoiceSetsAreAvailable() {
         let library = AudioLibrary(bundle: .main)
 
-        XCTAssertEqual(library.clips(for: .shy).count, 18)
+        XCTAssertEqual(library.clips(for: .shy).count, 17)
         XCTAssertEqual(library.clips(for: .insistent).count, 19)
-        XCTAssertEqual(library.clips(for: .zombie).count, 66)
+        XCTAssertEqual(library.clips(for: .zombie).count, 50)
     }
 
     func testBundledZombieClipsAreBriefAndDecodable() throws {

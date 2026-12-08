@@ -4,7 +4,7 @@ Procedural 1080p 30 fps CoreGraphics/CoreText explainer video for [beddybutler.c
 
 ## Outputs
 
-- `Website/assets/beddy-butler-explainer.mp4`: 1920x1080, 30 fps, H.264 High@4.1 (`-tune animation`, Rec.709, yuv420p, `-movflags +faststart`), AAC 48 kHz 160 kbps stereo, embedded `mov_text` English subtitle track.
+- `Website/assets/beddy-butler-explainer.mp4`: 1920x1080, 30 fps, H.264 High@4.1 (`-crf 18`, `aq-mode=3:aq-strength=1.1:deblock=-1,-1`, Rec.709, yuv420p, `-movflags +faststart`), AAC 48 kHz 160 kbps stereo, embedded `mov_text` English subtitle track.
 - `Website/assets/beddy-butler-explainer.vtt`: Audio-bound WebVTT captions aligned via `openai/whisper-1` measured word timestamps reconciled with `narration.txt`.
 - `Website/assets/beddy-butler-explainer-poster.webp`: 1920x1080 WebP hero poster frame.
 
@@ -15,7 +15,7 @@ macOS CoreGraphics shares internal path/stroke edge-cache state across concurren
 This pipeline avoids that defect by construction:
 
 1. `render_explainer.swift` runs strictly single-threaded per OS process (`--pipe --shard k N`).
-2. `build_explainer.py` parallelizes safely across separate OS worker processes and multiplexes raw BGRA frames in strict order (`0..5503`) into `ffmpeg`.
+2. `build_explainer.py` parallelizes safely across separate OS worker processes and multiplexes raw BGRA frames in strict order into `ffmpeg`.
 3. Static sky gradients and radial atmospheric glows are pre-rendered once into a base buffer (`bgBasePtr`) and glow sprites; starlight bokeh sprites fade smoothly near left/right screen borders (`smoothstep` over 120 px); scene transitions dip cleanly through the nocturnal backdrop without double-exposing adjacent headlines or card borders.
 
 ## Rebuilding

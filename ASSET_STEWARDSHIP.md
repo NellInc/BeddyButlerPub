@@ -6,7 +6,7 @@ This document separates canonical source material, generated release assets, pub
 
 | Asset class | Canonical source | Derived or public copies | Automated evidence | Authority boundary |
 | --- | --- | --- | --- | --- |
-| Voice recordings | `Audio Sources/Originals`, 91 preserved MP3 files | `Beddy Butler/Sounds`, 103 normalized and split MP3 files | `python3 Tools/prepare_audio.py --check` and `Audio Sources/PROCESSING_REPORT.json` | The source code licence does not independently grant voice reuse rights |
+| Voice recordings | `Audio Sources/Originals`, 91 preserved MP3 files | `Beddy Butler/Sounds`, 86 normalized, deduplicated MP3 files | `python3 Tools/prepare_audio.py --check` and `Audio Sources/PROCESSING_REPORT.json` | The source code licence does not independently grant voice reuse rights |
 | Character artwork | `Artwork Sources/Characters`, three transparent 4K PNG masters | Rig images in `Beddy Butler/Images.xcassets`, responsive WebP files in `Website/assets` | Xcode asset compilation, website validation, and visual review | Character publication and third party reuse require rights-holder authority |
 | Application icon | `Artwork Sources/AppIcon/beddy-butler-2026-master-4k.png` | App icon set, website icons, social image, App Store screenshots | Xcode asset compilation, website validation, App Store metadata validation | Brand, name, and icon permission remain distinct from the BSD source licence |
 | Interface design | Native SwiftUI source and the Figma file named in `DESIGN_SYSTEM.md` | Native captures and App Store screenshot compositions | XCTest, runtime smoke, accessibility smoke, visual inspection | Screenshots must represent the accepted candidate and retain accurate credits |
@@ -15,7 +15,7 @@ This document separates canonical source material, generated release assets, pub
 
 ## Audio provenance and transformation
 
-The 91 source recordings remain byte preserved in `Audio Sources/Originals`. `Tools/prepare_audio.py` is the reproducible transformation authority for the 103 release clips. Its report records source hashes, output hashes, silence based splits, gain adjustments, measured level, and duration. The application bundle must contain only the 103 derived release clips.
+The 91 source recordings remain byte preserved in `Audio Sources/Originals`. `Tools/prepare_audio.py` is the reproducible transformation authority for the 86 release clips. Its report records source hashes, output hashes, omitted duplicate sources (`Zombie.17` through `Zombie.20`, whose four takes ship complete as `Zombie.13` through `Zombie.16`, and `Shy.19`, which duplicates `Insistent.18tuned`), the silence-trimmed `Zombie.09` clip, gain adjustments, measured level, and duration. The application bundle must contain only the 86 derived release clips.
 
 The three voice choices have visible, nonverbal descriptions in the app and on the accessibility page:
 
@@ -58,12 +58,12 @@ Run this against every finished application bundle:
 ```sh
 python3 Tools/validate_app_bundle.py \
   "/path/to/Beddy Butler.app" \
-  --version 2.0.4 \
-  --build 616 \
+  --version 2.0.6 \
+  --build 618 \
   --require-universal
 ```
 
-The validator checks bundle identity, version and build when supplied, executable architectures, exactly 103 MP3 resources with canonical filenames and SHA-256 content, absence of source-only audio directories, and the privacy manifest's local UserDefaults declaration. Release and App Store archive scripts invoke it before distribution packaging.
+The validator checks bundle identity, version and build when supplied, executable architectures, exactly 86 MP3 resources with canonical filenames and SHA-256 content, absence of source-only audio directories, and the privacy manifest's local UserDefaults declaration. Release and App Store archive scripts invoke it before distribution packaging.
 
 ## Rights and publication record
 

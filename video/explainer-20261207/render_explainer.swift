@@ -13,18 +13,18 @@ import UniformTypeIdentifiers
 let W: Int = 1920
 let H: Int = 1080
 let FPS: Double = 30.0
-let TOTAL_FRAMES: Int = 5852 // 195.067s exact match to final-audio.wav
+let TOTAL_FRAMES: Int = 6049 // 201.633s exact match to final-audio.wav
 let TOTAL_DUR: Double = Double(TOTAL_FRAMES) / FPS
 
 // Measured Chapter Timestamps (from video/explainer-20261207/chapters.json)
-let T01_START = 0.000;   let T01_END = 24.080
-let T02_START = 24.080;  let T02_END = 42.710
-let T03_START = 42.710;  let T03_END = 83.490
-let T04_START = 83.490;  let T04_END = 108.660
-let T05_START = 108.660; let T05_END = 134.930
-let T06_START = 134.930; let T06_END = 167.860
-let T07_START = 167.860; let T07_END = 183.960
-let T08_START = 183.960; let T08_END = TOTAL_DUR
+let T01_START = 0.000;   let T01_END = 25.130
+let T02_START = 25.130;  let T02_END = 45.160
+let T03_START = 45.160;  let T03_END = 88.190
+let T04_START = 88.190;  let T04_END = 113.800
+let T05_START = 113.800; let T05_END = 141.190
+let T06_START = 141.190; let T06_END = 174.910
+let T07_START = 174.910; let T07_END = 191.200
+let T08_START = 191.200; let T08_END = TOTAL_DUR
 
 // MARK: - Math & Easing
 
@@ -881,7 +881,7 @@ final class NocturnalBackdrop {
 
 func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
     // Minimal top-left brand whisper (quiet after opening)
-    let brandA = t < 20.0 ? smoothstep(0.4, 1.4, t) * 0.75 : (t > 172.0 ? (1.0 - smoothstep(172.0, 173.2, t)) * 0.65 : 0.65)
+    let brandA = t < 20.0 ? smoothstep(0.4, 1.4, t) * 0.75 : (t > T08_START - 1.2 ? (1.0 - smoothstep(T08_START - 1.2, T08_START, t)) * 0.65 : 0.65)
     if brandA > 0.02 {
         ctx.saveGState()
         ctx.setAlpha(CGFloat(brandA))
@@ -1154,7 +1154,7 @@ func renderScene03(_ ctx: CGContext, t: Double, assets: Assets) {
         ctx.restoreGState()
     }
 
-    // Bottom Progressive Mode & 91->103 Audio Stewardship bar
+    // Bottom Progressive Mode & 91->86 Audio Stewardship bar
     let pProg = ramp(lt, 19.6, 0.9)
     if pProg > 0.01 {
         let barRect = CGRect(x: 112, y: 766 + (1 - pProg) * 14, width: 1696, height: 150)
@@ -1188,7 +1188,7 @@ func renderScene03(_ ctx: CGContext, t: Double, assets: Assets) {
         _ = drawText(ctx, "Restored voice library", x: 998, y: Double(barRect.minY) + 22, font: assets.ctFont(assets.bodySemi, size: 16.5), color: C_WARM)
         let stats: [(String, String, RGBA)] = [
             ("91", "Original recordings", C_BLUE_BRIGHT),
-            ("103", "Balanced voice clips", C_VIOLET),
+            ("86", "Balanced voice clips", C_VIOLET),
             ("< 10s", "Brief Zombie nudges", C_ZOMBIE)
         ]
         for (idx, st) in stats.enumerated() {
@@ -1705,15 +1705,15 @@ if mode == "stills" {
     try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
     let samples: [(String, Double)] = [
         ("01-opening.png", 14.5),
-        ("02-tonight.png", 40.5),
-        ("03-personalities-shy.png", 49.0),
-        ("03-personalities-prog.png", 76.0),
-        ("04-schedules.png", 104.5),
-        ("05-freedom.png", 130.5),
-        ("06-accessibility.png", 162.5),
-        ("07-privacy.png", 180.5),
-        ("08-closing.png", 190.0),
-        ("trans-02-03.png", 42.71)
+        ("02-tonight.png", 42.5),
+        ("03-personalities-shy.png", 51.5),
+        ("03-personalities-prog.png", 80.5),
+        ("04-schedules.png", 109.5),
+        ("05-freedom.png", 136.5),
+        ("06-accessibility.png", 169.5),
+        ("07-privacy.png", 187.5),
+        ("08-closing.png", 196.5),
+        ("trans-02-03.png", 45.16)
     ]
     let t0 = Date()
     for (name, sec) in samples {
@@ -1724,7 +1724,7 @@ if mode == "stills" {
     if !posterPath.isEmpty {
         // Use Scene 02 (macOS menu bar + live Tonight app UI + Shy Butler) as the website poster
         // so it visually previews the real app in action right under the Hero instead of repeating it.
-        let pf = Int(round(40.5 * FPS))
+        let pf = Int(round(42.5 * FPS))
         autoreleasepool { renderFrame(ctx, frame: pf, backdrop: backdrop, assets: assets) }
         writePNG(ctx, to: posterPath)
     }

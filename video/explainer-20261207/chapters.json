@@ -1,62 +1,62 @@
 {
-  "duration": 195.06666666666666,
-  "total_frames": 5852,
+  "duration": 201.63333333333333,
+  "total_frames": 6049,
   "chapters": [
     {
       "id": "01-opening",
       "start": 0.0,
       "speech_start": 1.8,
-      "speech_end": 23.5,
-      "end": 24.08
+      "speech_end": 24.64,
+      "end": 25.13
     },
     {
       "id": "02-tonight",
-      "start": 24.08,
-      "speech_start": 24.66,
-      "speech_end": 42.24,
-      "end": 42.71
+      "start": 25.13,
+      "speech_start": 25.62,
+      "speech_end": 44.62,
+      "end": 45.16
     },
     {
       "id": "03-personalities",
-      "start": 42.71,
-      "speech_start": 43.18,
-      "speech_end": 82.8,
-      "end": 83.49
+      "start": 45.16,
+      "speech_start": 45.7,
+      "speech_end": 87.86,
+      "end": 88.19
     },
     {
       "id": "04-schedules",
-      "start": 83.49,
-      "speech_start": 84.18,
-      "speech_end": 108.12,
-      "end": 108.66
+      "start": 88.19,
+      "speech_start": 88.52,
+      "speech_end": 113.36,
+      "end": 113.8
     },
     {
       "id": "05-freedom",
-      "start": 108.66,
-      "speech_start": 109.2,
-      "speech_end": 134.44,
-      "end": 134.93
+      "start": 113.8,
+      "speech_start": 114.24,
+      "speech_end": 140.98,
+      "end": 141.19
     },
     {
       "id": "06-accessibility",
-      "start": 134.93,
-      "speech_start": 135.42,
-      "speech_end": 167.16,
-      "end": 167.86
+      "start": 141.19,
+      "speech_start": 141.4,
+      "speech_end": 174.46,
+      "end": 174.91
     },
     {
       "id": "07-privacy",
-      "start": 167.86,
-      "speech_start": 168.56,
-      "speech_end": 183.36,
-      "end": 183.96
+      "start": 174.91,
+      "speech_start": 175.36,
+      "speech_end": 190.92,
+      "end": 191.2
     },
     {
       "id": "08-closing",
-      "start": 183.96,
-      "speech_start": 184.56,
-      "speech_end": 191.4,
-      "end": 195.067
+      "start": 191.2,
+      "speech_start": 191.48,
+      "speech_end": 197.98,
+      "end": 201.633
     }
   ]
 }

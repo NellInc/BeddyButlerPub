@@ -54,7 +54,7 @@ The native-material pass gives the preferences window an edge-to-edge translucen
 
 ## Audio restoration
 
-All 91 source MP3s are preserved byte-for-byte under `Audio Sources/Originals`. The release catalogue contains 103 peak-safe, loudness-balanced clips. Zombie recordings 09, 17, 18, 19, and 20 contained multiple performances; they are split at measured natural silences into 17 clips between 0.82 and 5.91 seconds. No playable Zombie clip exceeds 10 seconds. `Tools/prepare_audio.py` makes the transformation reproducible, its `--check` mode performs a nonmutating hash and decode audit, and `Audio Sources/PROCESSING_REPORT.json` records the evidence.
+All 91 source MP3s are preserved byte-for-byte under `Audio Sources/Originals`. The release catalogue contains 86 peak-safe, loudness-balanced, unbroken clips (17 Shy, 19 Insistent, 50 Zombie). `Zombie.09` is trimmed to its clean 5.91-second take, while cumulative composite exports `Zombie.17` through `Zombie.20` (already shipped complete as `Zombie.13` through `Zombie.16`) and cross-personality duplicate `Shy.19` (retained in Insistent as `Insistent.18tuned`) are omitted from release output. No playable Zombie clip exceeds 10 seconds. `Tools/prepare_audio.py` makes the transformation reproducible, its `--check` mode performs a nonmutating hash and decode audit, and `Audio Sources/PROCESSING_REPORT.json` records the evidence.
 
 ## Publication decisions still requiring Nell
 

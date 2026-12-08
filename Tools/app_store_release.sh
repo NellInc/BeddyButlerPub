@@ -149,6 +149,15 @@ chmod 700 "$temporary_root"
 trap 'rm -rf -- "$temporary_root"' EXIT
 export_options="$temporary_root/ExportOptions.plist"
 
+auth_args=()
+if [[ -n "${BEDDY_ASC_KEY_PATH:-}" && -n "${BEDDY_ASC_KEY_ID:-}" && -n "${BEDDY_ASC_ISSUER_ID:-}" ]]; then
+  auth_args=(
+    -authenticationKeyPath "$BEDDY_ASC_KEY_PATH"
+    -authenticationKeyID "$BEDDY_ASC_KEY_ID"
+    -authenticationKeyIssuerID "$BEDDY_ASC_ISSUER_ID"
+  )
+fi
+
 xcodebuild archive \
   -project "Beddy Butler.xcodeproj" \
   -scheme "Beddy Butler" \
@@ -156,6 +165,7 @@ xcodebuild archive \
   -destination "generic/platform=macOS" \
   -archivePath "$archive" \
   -allowProvisioningUpdates \
+  "${auth_args[@]}" \
   DEVELOPMENT_TEAM="$team_id" \
   CODE_SIGN_STYLE=Automatic \
   ARCHS="arm64 x86_64" \
@@ -199,7 +209,8 @@ xcodebuild -exportArchive \
   -archivePath "$archive" \
   -exportPath "$export_dir" \
   -exportOptionsPlist "$export_options" \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates \
+  "${auth_args[@]}"
 
 if [[ "$mode" == "--upload" ]]; then
   print "Uploaded Beddy Butler $version ($build) to App Store Connect."
