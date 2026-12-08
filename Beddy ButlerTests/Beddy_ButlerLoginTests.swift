@@ -39,6 +39,7 @@ final class BeddyButlerLoginTests: XCTestCase {
         )
         XCTAssertEqual(ApplicationMetadata.qaCreditLine, "QA by Filip Alimpić.")
         XCTAssertEqual(ApplicationMetadata.versionDescription, "Version 2.0.4 · Build 616")
+        XCTAssertEqual(ApplicationMetadata.versionCopyText, "Beddy Butler 2.0.4 (Build 616)")
         XCTAssertEqual(ApplicationMetadata.copyrightLine, "© 2015–2026 Nell Watson Inc.")
     }
 

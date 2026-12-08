@@ -9,12 +9,17 @@ private final class RecordingAudioPlayer: AudioPlaying {
     private(set) var playCount = 0
     private(set) var stopCount = 0
     private(set) var personalities: [ButlerPersonality] = []
+    private(set) var updatedVolumes: [Double] = []
 
     func play(_ personality: ButlerPersonality, volume: Double) throws -> URL {
         playCount += 1
         personalities.append(personality)
         // Mirrors the bundled clip names, which must never reach the interface.
         return URL(fileURLWithPath: "/tmp/Previewed 20151210 - Nell Watson - \(personality.title).18tuned.mp3")
+    }
+
+    func updateVolume(_ volume: Double) {
+        updatedVolumes.append(volume)
     }
 
     func stop() {
@@ -1544,5 +1549,140 @@ final class BeddyButlerTimerTests: XCTestCase {
         scheduler.muteForCurrentWindow()
         XCTAssertEqual(scheduler.lastEvent, "No bedtime window is available to mute.")
         XCTAssertEqual(posts, 1)
+    }
+
+    @MainActor
+    func testVolumeChangeUpdatesActiveAudioPlaybackLive() throws {
+        let (settings, _) = try activatedSettings("LiveVolumeUpdate")
+        let audio = RecordingAudioPlayer()
+        let clock = TestClock(date(2026, 7, 21, 20, calendar: .autoupdatingCurrent))
+        let scheduler = makeScheduler(settings, clock: clock, audio: audio)
+        defer { scheduler.invalidateTimers() }
+
+        settings.updateVoiceVolume(0.35)
+        XCTAssertEqual(audio.updatedVolumes.last ?? -1, 0.35, accuracy: 0.0001)
+    }
+
+    @MainActor
+    func testMuteForCurrentWindowDoesNotOverwriteFinishedTonightOrSavedBadges() throws {
+        let (settings, _) = try activatedSettings("MutePreservesFinish")
+        settings.updateNudgeDelivery(.both)
+        let calendar = Calendar.autoupdatingCurrent
+        let clock = TestClock(date(2026, 7, 21, 22, calendar: calendar))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        scheduler.deliverNudge()
+        XCTAssertEqual(scheduler.pendingVisualNudgeCount, 1)
+
+        scheduler.finishTonight()
+        XCTAssertTrue(scheduler.hasFinishedTonight)
+        XCTAssertEqual(scheduler.pendingVisualNudgeCount, 0)
+
+        // A stale notification's "Pause Tonight" action must not overwrite "Good night."
+        scheduler.muteForCurrentWindow()
+        XCTAssertTrue(scheduler.hasFinishedTonight)
+        XCTAssertEqual(scheduler.lastEvent, "Good night.")
+
+        scheduler.undoFinishTonight()
+        XCTAssertFalse(scheduler.hasFinishedTonight)
+        XCTAssertEqual(scheduler.pendingVisualNudgeCount, 1)
+    }
+
+    @MainActor
+    func testResumeNudgesAfterPauseExpiredRefreshesWithoutStaleReceipt() throws {
+        let (settings, _) = try activatedSettings("ResumeExpiredMute")
+        let calendar = Calendar.autoupdatingCurrent
+        let clock = TestClock(date(2026, 7, 21, 22, calendar: calendar))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        scheduler.muteForCurrentWindow()
+        clock.now = date(2026, 7, 21, 23, 5, calendar: calendar)
+        scheduler.resumeNudges()
+
+        XCTAssertNil(settings.mutedUntil)
+        XCTAssertNotEqual(scheduler.lastEvent, "Nudges resumed.")
+    }
+
+    @MainActor
+    func testResetAfterDefaultsRestoreSetsCleanStatusReceipt() throws {
+        let (settings, _) = try activatedSettings("DefaultsRestoreReceipt")
+        let clock = TestClock(date(2026, 7, 21, 20, calendar: .autoupdatingCurrent))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        settings.restoreRecommendedDefaults()
+        scheduler.resetAfterDefaultsRestore()
+
+        XCTAssertEqual(scheduler.lastEvent, "Recommended defaults restored.")
+        XCTAssertNotNil(scheduler.nextNudge)
+    }
+
+    @MainActor
+    func testEveningStateClassifiesEveryProductStateDeterministically() throws {
+        let defaults = makeIsolatedDefaults(prefix: "BeddyButler.EveningState")
+        let settings = AppSettings(defaults: defaults)
+        let calendar = Calendar.autoupdatingCurrent
+        let clock = TestClock(date(2026, 7, 21, 22, calendar: calendar))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        // 1. Fresh install awaits setup.
+        XCTAssertEqual(scheduler.eveningState, .awaitingSetup)
+
+        // 2. Previewing a visual badge during onboarding surfaces waiting state cleanly.
+        settings.updateNudgeDelivery(.visual)
+        scheduler.previewSelectedNudge()
+        XCTAssertEqual(
+            scheduler.eveningState,
+            .visualNudgeWaiting(count: 1, nextNudge: nil, mutedUntil: nil, isSnoozed: false)
+        )
+        scheduler.acknowledgeVisualNudge()
+        XCTAssertEqual(scheduler.eveningState, .awaitingSetup)
+
+        // 3. Activating schedules the evening.
+        settings.completeOnboarding()
+        guard case .scheduled(let scheduledNudge, let personality) = scheduler.eveningState else {
+            return XCTFail("Expected .scheduled, got \(scheduler.eveningState)")
+        }
+        XCTAssertEqual(personality, .shy)
+        XCTAssertGreaterThan(scheduledNudge, clock.now)
+
+        // 4. Short snooze inside the window classifies as .snoozed (not .paused).
+        scheduler.snooze(minutes: 15)
+        XCTAssertEqual(scheduler.eveningState, .snoozed(until: clock.now.addingTimeInterval(15 * 60)))
+
+        // 5. Waiting visual badge while snoozed preserves isSnoozed = true.
+        scheduler.previewSelectedNudge()
+        XCTAssertEqual(
+            scheduler.eveningState,
+            .visualNudgeWaiting(
+                count: 1,
+                nextNudge: clock.now.addingTimeInterval(15 * 60),
+                mutedUntil: clock.now.addingTimeInterval(15 * 60),
+                isSnoozed: true
+            )
+        )
+        scheduler.acknowledgeVisualNudge()
+
+        // 6. Whole-window pause classifies as .paused.
+        scheduler.muteForCurrentWindow()
+        XCTAssertEqual(scheduler.eveningState, .paused(until: date(2026, 7, 21, 23, calendar: calendar)))
+
+        // 7. Finishing tonight classifies as .finishedTonight.
+        scheduler.resumeNudges()
+        scheduler.finishTonight()
+        guard case .finishedTonight(let tomorrowNudge) = scheduler.eveningState else {
+            return XCTFail("Expected .finishedTonight, got \(scheduler.eveningState)")
+        }
+        XCTAssertNotNil(tomorrowNudge)
+
+        // 8. Disabling all active nights classifies as .noSchedule.
+        scheduler.undoFinishTonight()
+        for day in 1...7 {
+            settings.updateActiveWeekday(day, isActive: false)
+        }
+        XCTAssertEqual(scheduler.eveningState, .noSchedule)
     }
 }

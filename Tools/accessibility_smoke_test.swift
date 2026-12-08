@@ -250,19 +250,32 @@ guard semanticFailures.isEmpty else {
     finish(1)
 }
 
-guard
-    let menuBarItem = elements.first(where: {
+var locatedMenuBarItem: (element: AXUIElement, position: AXValue, size: AXValue)?
+let menuBarDeadline = Date().addingTimeInterval(4)
+repeat {
+    let snapshot = descendants(of: app)
+    if let candidate = snapshot.first(where: {
         (attribute(kAXRoleAttribute as CFString, of: $0) as? String)
             == (kAXMenuBarItemRole as String)
             && (attribute(kAXDescriptionAttribute as CFString, of: $0) as? String)
                 == "Beddy Butler"
     }),
-    let positionValue = axValueAttribute(kAXPositionAttribute as CFString, of: menuBarItem),
-    let sizeValue = axValueAttribute(kAXSizeAttribute as CFString, of: menuBarItem)
-else {
+        let positionValue = axValueAttribute(kAXPositionAttribute as CFString, of: candidate),
+        let sizeValue = axValueAttribute(kAXSizeAttribute as CFString, of: candidate)
+    {
+        locatedMenuBarItem = (candidate, positionValue, sizeValue)
+        break
+    }
+    Thread.sleep(forTimeInterval: 0.2)
+} while process.isRunning && Date() < menuBarDeadline
+
+guard let locatedMenuBarItem else {
     fputs("The Beddy Butler menu-bar item could not be located for a physical click.\n", stderr)
     finish(1)
 }
+let menuBarItem = locatedMenuBarItem.element
+let positionValue = locatedMenuBarItem.position
+let sizeValue = locatedMenuBarItem.size
 
 var menuBarPosition = CGPoint.zero
 var menuBarSize = CGSize.zero

@@ -23,17 +23,48 @@ struct WallClockTime {
 }
 
 enum LocalizedScheduleText {
+    private struct CacheKey: Hashable {
+        let kind: String
+        let localeIdentifier: String
+        let timeZoneIdentifier: String
+        let calendarIdentifier: String
+    }
+
+    private final class FormatterCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var formatters: [CacheKey: DateFormatter] = [:]
+
+        func string(from date: Date, key: CacheKey, build: () -> DateFormatter) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            if let existing = formatters[key] {
+                return existing.string(from: date)
+            }
+            if formatters.count >= 32 {
+                formatters.removeAll(keepingCapacity: true)
+            }
+            let created = build()
+            formatters[key] = created
+            return created.string(from: date)
+        }
+    }
+
+    private static let cache = FormatterCache()
+
     static func dayLabel(
         _ date: Date, relativeTo reference: Date = Date(), calendar: Calendar = .autoupdatingCurrent,
         locale: Locale = .autoupdatingCurrent
     ) -> String {
         if calendar.isDate(date, inSameDayAs: reference) { return "Today" }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate("EEEE d MMM")
-        return formatter.string(from: date)
+        return template("EEEE d MMM", date: date, calendar: calendar, locale: locale)
+    }
+
+    static func shortDay(
+        _ date: Date,
+        calendar: Calendar = .autoupdatingCurrent,
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        template("EEE d MMM", date: date, calendar: calendar, locale: locale)
     }
 
     static func dayAndTime(
@@ -41,11 +72,19 @@ enum LocalizedScheduleText {
         locale: Locale = .autoupdatingCurrent,
         timeZone: TimeZone = .autoupdatingCurrent
     ) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEE d MMM jm")
-        return formatter.string(from: date)
+        let key = CacheKey(
+            kind: "template:EEE d MMM jm",
+            localeIdentifier: locale.identifier,
+            timeZoneIdentifier: timeZone.identifier,
+            calendarIdentifier: ""
+        )
+        return cache.string(from: date, key: key) {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.timeZone = timeZone
+            formatter.setLocalizedDateFormatFromTemplate("EEE d MMM jm")
+            return formatter
+        }
     }
 
     static func time(
@@ -53,12 +92,115 @@ enum LocalizedScheduleText {
         locale: Locale = .autoupdatingCurrent,
         timeZone: TimeZone = .autoupdatingCurrent
     ) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        let key = CacheKey(
+            kind: "time:short",
+            localeIdentifier: locale.identifier,
+            timeZoneIdentifier: timeZone.identifier,
+            calendarIdentifier: ""
+        )
+        return cache.string(from: date, key: key) {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.timeZone = timeZone
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+    }
+
+    private static func template(
+        _ format: String,
+        date: Date,
+        calendar: Calendar,
+        locale: Locale
+    ) -> String {
+        let key = CacheKey(
+            kind: "template:\(format)",
+            localeIdentifier: locale.identifier,
+            timeZoneIdentifier: calendar.timeZone.identifier,
+            calendarIdentifier: String(describing: calendar.identifier)
+        )
+        return cache.string(from: date, key: key) {
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate(format)
+            return formatter
+        }
+    }
+}
+
+struct ScheduleDayPreview: Equatable {
+    let dayLabel: String
+    let selection: BedtimeScheduleSelection?
+    let scheduleName: String?
+    let compactRangeText: String
+    let accessibilityText: String
+    let hasValidWindow: Bool
+}
+
+private struct BedtimeRangePickers: View {
+    let startLabel: String
+    let startPickerLabel: String
+    let startAccessibilityLabel: String?
+    let startIdentifier: String
+    let startSeconds: Int
+    let updateStart: (Int) -> Void
+
+    let bedLabel: String
+    let bedNextDayLabel: String
+    let bedPickerLabel: String
+    let bedAccessibilityLabel: String?
+    let bedIdentifier: String
+    let bedSeconds: Int
+    let updateBed: (Int) -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(startLabel)
+                    .font(.callout.weight(.medium))
+                DatePicker(
+                    startPickerLabel,
+                    selection: timeBinding(seconds: startSeconds, update: updateStart),
+                    displayedComponents: [.hourAndMinute]
+                )
+                .labelsHidden()
+                .accessibilityLabel(startAccessibilityLabel ?? startPickerLabel)
+                .accessibilityIdentifier(startIdentifier)
+            }
+
+            Image(systemName: "arrow.right")
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(bedSeconds < startSeconds ? bedNextDayLabel : bedLabel)
+                    .font(.callout.weight(.medium))
+                DatePicker(
+                    bedPickerLabel,
+                    selection: timeBinding(seconds: bedSeconds, update: updateBed),
+                    displayedComponents: [.hourAndMinute]
+                )
+                .labelsHidden()
+                .accessibilityLabel(bedAccessibilityLabel ?? bedPickerLabel)
+                .accessibilityIdentifier(bedIdentifier)
+            }
+
+            BeddyDurationBadge(startSeconds: startSeconds, bedSeconds: bedSeconds)
+                .padding(.bottom, 2)
+
+            Spacer()
+        }
+    }
+
+    private func timeBinding(seconds: Int, update: @escaping (Int) -> Void) -> Binding<Date> {
+        Binding(
+            get: { WallClockTime.date(for: seconds) },
+            set: { update((WallClockTime.seconds(from: $0) / 60) * 60) }
+        )
     }
 }
 
@@ -138,10 +280,22 @@ private struct AnimatedButlerArtwork: View {
     var staticCapture = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isWithinViewport = true
 
     var body: some View {
         artwork
+            .background {
+                if presentation == .preview, !reduceTransparency {
+                    RadialGradient(
+                        colors: [accent.opacity(0.24), accent.opacity(0.06), .clear],
+                        center: .center,
+                        startRadius: 8,
+                        endRadius: 86
+                    )
+                    .frame(width: 164, height: 184)
+                }
+            }
             .shadow(color: accent.opacity(0.18), radius: 9, x: 0, y: 5)
             .animation(
                 reduceMotion ? nil : .easeOut(duration: 0.24),
@@ -209,7 +363,7 @@ private struct AnimatedButlerArtwork: View {
     private var accent: Color {
         switch personality {
         case .shy: BeddyPalette.blue
-        case .insistent: BeddyPalette.warm
+        case .insistent: BeddyPalette.violet
         case .zombie: BeddyPalette.zombie
         }
     }
@@ -418,15 +572,139 @@ struct PreferencesView: View {
     private var upcomingWeekSection: some View {
         BeddyCard(title: "Your next seven days", symbol: "calendar", tint: BeddyPalette.blue) {
             DisclosureGroup("Preview your schedule") {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(0..<7, id: \.self) { offset in
-                        Text(schedulePreview(offset: offset))
-                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        schedulePreviewRow(offset: offset)
                     }
-                }.padding(.top, 8)
+                }
+                .padding(.top, 8)
             }
             .accessibilityIdentifier("schedule.weekPreview")
         }
+    }
+
+    private func schedulePreviewRow(offset: Int) -> some View {
+        let preview = Self.scheduleDayPreview(
+            offset: offset,
+            schedule: settings.weeklySchedule,
+            primaryName: settings.primaryScheduleName,
+            alternateName: settings.alternateScheduleName
+        )
+        let rowLabel = offset == 0 ? "Tonight · \(preview.dayLabel)" : preview.dayLabel
+        let pillTint: Color =
+            switch preview.selection {
+            case .oneNightOverride: BeddyPalette.violet
+            case .alternate: BeddyPalette.warm
+            case .primary: BeddyPalette.blue
+            case nil: BeddyPalette.faint
+            }
+
+        return HStack(spacing: 10) {
+            Text(rowLabel)
+                .font(.system(size: 12.5, weight: offset == 0 ? .semibold : .regular))
+                .foregroundStyle(offset == 0 ? BeddyPalette.ink : BeddyPalette.muted)
+                .lineLimit(1)
+
+            if let scheduleName = preview.scheduleName {
+                Text(scheduleName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(pillTint)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2.5)
+                    .background(
+                        reduceTransparency ? BeddyPalette.nightDeep : pillTint.opacity(0.14),
+                        in: Capsule()
+                    )
+                    .overlay {
+                        if strongEdges {
+                            Capsule().strokeBorder(pillTint.opacity(0.55), lineWidth: 1)
+                        }
+                    }
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(preview.compactRangeText)
+                .font(.system(size: 12.5, weight: preview.hasValidWindow ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(preview.hasValidWindow ? BeddyPalette.scheduleTime : BeddyPalette.muted)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            offset == 0
+                ? (reduceTransparency ? BeddyPalette.nightLifted : BeddyPalette.blue.opacity(0.10))
+                : Color.white.opacity(offset.isMultiple(of: 2) ? 0.025 : 0),
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(preview.accessibilityText)
+    }
+
+    static func scheduleDayPreview(
+        offset: Int,
+        referenceDate: Date = Date(),
+        schedule: WeeklyBedtimeSchedule,
+        primaryName: String,
+        alternateName: String,
+        calendar: Calendar = .autoupdatingCurrent,
+        locale: Locale = .autoupdatingCurrent
+    ) -> ScheduleDayPreview {
+        guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: referenceDate))
+        else {
+            return ScheduleDayPreview(
+                dayLabel: "",
+                selection: nil,
+                scheduleName: nil,
+                compactRangeText: "",
+                accessibilityText: "",
+                hasValidWindow: false
+            )
+        }
+        let label = LocalizedScheduleText.shortDay(day, calendar: calendar, locale: locale)
+        let selection = schedule.selection(for: day, calendar: calendar)
+        let scheduleName: String? =
+            switch selection {
+            case .oneNightOverride: "Tonight’s adjustment"
+            case .alternate: alternateName
+            case .primary: primaryName
+            case nil: nil
+            }
+        guard let times = schedule.times(for: day, calendar: calendar) else {
+            return ScheduleDayPreview(
+                dayLabel: label,
+                selection: nil,
+                scheduleName: nil,
+                compactRangeText: "No reminders",
+                accessibilityText: "\(label): no reminders",
+                hasValidWindow: false
+            )
+        }
+        guard let window = ScheduleCalculator(calendar: calendar).window(on: day, schedule: schedule) else {
+            return ScheduleDayPreview(
+                dayLabel: label,
+                selection: selection,
+                scheduleName: scheduleName,
+                compactRangeText: "No valid window",
+                accessibilityText: "\(label): no valid window",
+                hasValidWindow: false
+            )
+        }
+        let crossesMidnight = times.bed < times.start
+        let startText = LocalizedScheduleText.time(window.start, locale: locale, timeZone: calendar.timeZone)
+        let endText = LocalizedScheduleText.time(window.end, locale: locale, timeZone: calendar.timeZone)
+        let resolvedName = scheduleName ?? primaryName
+        return ScheduleDayPreview(
+            dayLabel: label,
+            selection: selection,
+            scheduleName: resolvedName,
+            compactRangeText: "\(startText) → \(endText)\(crossesMidnight ? " +1d" : "")",
+            accessibilityText:
+                "\(label): \(resolvedName), \(startText) to \(endText)\(crossesMidnight ? " next day" : "")",
+            hasValidWindow: true
+        )
     }
 
     static func schedulePreview(
@@ -438,40 +716,15 @@ struct PreferencesView: View {
         calendar: Calendar = .autoupdatingCurrent,
         locale: Locale = .autoupdatingCurrent
     ) -> String {
-        guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: referenceDate))
-        else {
-            return ""
-        }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate("EEE d MMM")
-        let label = formatter.string(from: day)
-        guard let times = schedule.times(for: day, calendar: calendar) else { return "\(label): no reminders" }
-        guard let window = ScheduleCalculator(calendar: calendar).window(on: day, schedule: schedule) else {
-            return "\(label): no valid window"
-        }
-        let name: String
-        switch schedule.selection(for: day, calendar: calendar) {
-        case .oneNightOverride: name = "Tonight’s adjustment"
-        case .alternate: name = alternateName
-        default: name = primaryName
-        }
-        let crossesMidnight = times.bed < times.start
-        let suffix = crossesMidnight ? " next day" : ""
-        let startText = LocalizedScheduleText.time(window.start, locale: locale, timeZone: calendar.timeZone)
-        let endText = LocalizedScheduleText.time(window.end, locale: locale, timeZone: calendar.timeZone)
-        return "\(label): \(name), \(startText) to \(endText)\(suffix)"
-    }
-
-    private func schedulePreview(offset: Int) -> String {
-        Self.schedulePreview(
+        scheduleDayPreview(
             offset: offset,
-            schedule: settings.weeklySchedule,
-            primaryName: settings.primaryScheduleName,
-            alternateName: settings.alternateScheduleName
-        )
+            referenceDate: referenceDate,
+            schedule: schedule,
+            primaryName: primaryName,
+            alternateName: alternateName,
+            calendar: calendar,
+            locale: locale
+        ).accessibilityText
     }
 
     private var header: some View {
@@ -612,6 +865,7 @@ struct PreferencesView: View {
                                 scheduler.finishTonight()
                                 AccessibilityAnnouncer.post(scheduler.lastEvent)
                             }
+                            .buttonStyle(BeddySecondaryButtonStyle())
                             .accessibilityIdentifier("tonight.finishTonight")
                             .help("Clear reminders and finish for tonight.")
 
@@ -619,6 +873,7 @@ struct PreferencesView: View {
                                 scheduler.muteForCurrentWindow()
                                 AccessibilityAnnouncer.post(scheduler.lastEvent)
                             }
+                            .buttonStyle(BeddySecondaryButtonStyle())
                             .accessibilityIdentifier("tonight.pause")
                             .accessibilityHint("Pause reminders for the current or next bedtime window")
                             .help("Pause reminders for the current or next bedtime window")
@@ -630,6 +885,7 @@ struct PreferencesView: View {
                         } label: {
                             Label("Snooze \(settings.snoozeMinutes) minutes", systemImage: "timer")
                         }
+                        .buttonStyle(BeddySecondaryButtonStyle())
                         .disabled(!scheduler.canSnooze)
                         .accessibilityIdentifier("tonight.snooze")
                         .accessibilityHint(snoozeHelp)
@@ -640,6 +896,7 @@ struct PreferencesView: View {
                                 scheduler.finishTonight()
                                 AccessibilityAnnouncer.post(scheduler.lastEvent)
                             }
+                            .buttonStyle(BeddySecondaryButtonStyle())
                             .accessibilityIdentifier("tonight.finishTonight")
                             .help("Clear reminders and finish for tonight.")
                         }
@@ -648,6 +905,7 @@ struct PreferencesView: View {
                             scheduler.muteForCurrentWindow()
                             AccessibilityAnnouncer.post(scheduler.lastEvent)
                         }
+                        .buttonStyle(BeddySecondaryButtonStyle())
                         .accessibilityIdentifier("tonight.pause")
                         .disabled(!settings.hasActivatedSchedule)
                         .accessibilityHint("Pause reminders for the current or next bedtime window")
@@ -662,49 +920,21 @@ struct PreferencesView: View {
                             .accessibilityHint("Temporarily overrides your regular schedule for tonight only")
 
                         if tonightOverrideBinding.wrappedValue {
-                            HStack(alignment: .bottom, spacing: 14) {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("Begin nudging")
-                                        .font(.callout.weight(.medium))
-                                    DatePicker(
-                                        "Tonight begin nudging",
-                                        selection: timeBinding(
-                                            seconds: settings.tonightOverrideStartSeconds,
-                                            update: { settings.updateTonightOverrideStartSeconds($0) }
-                                        ),
-                                        displayedComponents: [.hourAndMinute]
-                                    )
-                                    .labelsHidden()
-                                    .accessibilityIdentifier("tonight.override.start")
-                                }
-
-                                Image(systemName: "arrow.right")
-                                    .foregroundStyle(.secondary)
-                                    .padding(.bottom, 6)
-                                    .accessibilityHidden(true)
-
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(
-                                        settings.tonightOverrideBedSeconds
-                                            < settings.tonightOverrideStartSeconds
-                                            ? "Bedtime next day"
-                                            : "Bedtime"
-                                    )
-                                    .font(.callout.weight(.medium))
-                                    DatePicker(
-                                        "Tonight bedtime",
-                                        selection: timeBinding(
-                                            seconds: settings.tonightOverrideBedSeconds,
-                                            update: { settings.updateTonightOverrideBedSeconds($0) }
-                                        ),
-                                        displayedComponents: [.hourAndMinute]
-                                    )
-                                    .labelsHidden()
-                                    .accessibilityIdentifier("tonight.override.bedtime")
-                                }
-
-                                Spacer()
-                            }
+                            BedtimeRangePickers(
+                                startLabel: "Begin nudging",
+                                startPickerLabel: "Tonight begin nudging",
+                                startAccessibilityLabel: nil,
+                                startIdentifier: "tonight.override.start",
+                                startSeconds: settings.tonightOverrideStartSeconds,
+                                updateStart: settings.updateTonightOverrideStartSeconds,
+                                bedLabel: "Bedtime",
+                                bedNextDayLabel: "Bedtime next day",
+                                bedPickerLabel: "Tonight bedtime",
+                                bedAccessibilityLabel: nil,
+                                bedIdentifier: "tonight.override.bedtime",
+                                bedSeconds: settings.tonightOverrideBedSeconds,
+                                updateBed: settings.updateTonightOverrideBedSeconds
+                            )
 
                             Text("This one-night window takes priority, even on a normally inactive night.")
                                 .font(.callout)
@@ -751,46 +981,21 @@ struct PreferencesView: View {
                     Spacer()
                 }
 
-                HStack(alignment: .bottom, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Begin nudging")
-                            .font(.callout.weight(.medium))
-                        DatePicker(
-                            "Begin nudging",
-                            selection: timeBinding(
-                                seconds: settings.startSeconds,
-                                update: { value in settings.updateStartSeconds(value) }
-                            ),
-                            displayedComponents: [.hourAndMinute]
-                        )
-                        .labelsHidden()
-                        .accessibilityLabel("Begin nudging")
-                        .accessibilityIdentifier("schedule.primary.start")
-                    }
-
-                    Image(systemName: "arrow.right")
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 6)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(settings.bedSeconds < settings.startSeconds ? "Bedtime next day" : "Bedtime")
-                            .font(.callout.weight(.medium))
-                        DatePicker(
-                            "Bedtime",
-                            selection: timeBinding(
-                                seconds: settings.bedSeconds,
-                                update: { value in settings.updateBedSeconds(value) }
-                            ),
-                            displayedComponents: [.hourAndMinute]
-                        )
-                        .labelsHidden()
-                        .accessibilityLabel("Bedtime")
-                        .accessibilityIdentifier("schedule.primary.bedtime")
-                    }
-
-                    Spacer()
-                }
+                BedtimeRangePickers(
+                    startLabel: "Begin nudging",
+                    startPickerLabel: "Begin nudging",
+                    startAccessibilityLabel: "Begin nudging",
+                    startIdentifier: "schedule.primary.start",
+                    startSeconds: settings.startSeconds,
+                    updateStart: settings.updateStartSeconds,
+                    bedLabel: "Bedtime",
+                    bedNextDayLabel: "Bedtime next day",
+                    bedPickerLabel: "Bedtime",
+                    bedAccessibilityLabel: "Bedtime",
+                    bedIdentifier: "schedule.primary.bedtime",
+                    bedSeconds: settings.bedSeconds,
+                    updateBed: settings.updateBedSeconds
+                )
 
                 if settings.startSeconds == settings.bedSeconds {
                     Label(
@@ -834,8 +1039,7 @@ struct PreferencesView: View {
                             } label: {
                                 weekdayLabel(choice.label, selected: selected)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(selected ? BeddyPalette.blue : BeddyPalette.faint)
+                            .buttonStyle(BeddyWeekdayChipStyle(selected: selected, tint: BeddyPalette.blue))
                             .accessibilityLabel("\(choice.fullLabel) nights")
                             .accessibilityValue(selected ? "Active" : "Inactive")
                             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -894,8 +1098,7 @@ struct PreferencesView: View {
                                         } label: {
                                             weekdayLabel(choice.label, selected: selected)
                                         }
-                                        .buttonStyle(.bordered)
-                                        .tint(selected ? BeddyPalette.blue : BeddyPalette.faint)
+                                        .buttonStyle(BeddyWeekdayChipStyle(selected: selected, tint: BeddyPalette.warm))
                                         .accessibilityLabel(
                                             Self.alternateWeekdayAccessibilityLabel(
                                                 scheduleName: settings.alternateScheduleName,
@@ -960,48 +1163,21 @@ struct PreferencesView: View {
                             }
                         }
 
-                        HStack(alignment: .bottom, spacing: 14) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("\(settings.alternateScheduleName) start")
-                                    .font(.callout.weight(.medium))
-                                DatePicker(
-                                    "Alternate start",
-                                    selection: timeBinding(
-                                        seconds: settings.alternateStartSeconds,
-                                        update: { settings.updateAlternateStartSeconds($0) }
-                                    ),
-                                    displayedComponents: [.hourAndMinute]
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel("\(settings.alternateScheduleName) nudge start time")
-                                .accessibilityIdentifier("schedule.alternate.start")
-                            }
-
-                            Image(systemName: "arrow.right")
-                                .foregroundStyle(.secondary)
-                                .padding(.bottom, 6)
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(
-                                    settings.alternateBedSeconds < settings.alternateStartSeconds
-                                        ? "\(settings.alternateScheduleName) bedtime next day"
-                                        : "\(settings.alternateScheduleName) bedtime"
-                                )
-                                .font(.callout.weight(.medium))
-                                DatePicker(
-                                    "Alternate bedtime",
-                                    selection: timeBinding(
-                                        seconds: settings.alternateBedSeconds,
-                                        update: { settings.updateAlternateBedSeconds($0) }
-                                    ),
-                                    displayedComponents: [.hourAndMinute]
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel("\(settings.alternateScheduleName) bedtime")
-                                .accessibilityIdentifier("schedule.alternate.bedtime")
-                            }
-                        }
+                        BedtimeRangePickers(
+                            startLabel: "\(settings.alternateScheduleName) start",
+                            startPickerLabel: "Alternate start",
+                            startAccessibilityLabel: "\(settings.alternateScheduleName) nudge start time",
+                            startIdentifier: "schedule.alternate.start",
+                            startSeconds: settings.alternateStartSeconds,
+                            updateStart: settings.updateAlternateStartSeconds,
+                            bedLabel: "\(settings.alternateScheduleName) bedtime",
+                            bedNextDayLabel: "\(settings.alternateScheduleName) bedtime next day",
+                            bedPickerLabel: "Alternate bedtime",
+                            bedAccessibilityLabel: "\(settings.alternateScheduleName) bedtime",
+                            bedIdentifier: "schedule.alternate.bedtime",
+                            bedSeconds: settings.alternateBedSeconds,
+                            updateBed: settings.updateAlternateBedSeconds
+                        )
 
                         if settings.alternateStartSeconds == settings.alternateBedSeconds {
                             Label(
@@ -1111,7 +1287,7 @@ struct PreferencesView: View {
                     Divider()
 
                     HStack(spacing: 10) {
-                        Label("Voice volume", systemImage: "speaker.wave.2")
+                        Label("Voice volume", systemImage: volumeSymbol)
                         Slider(value: volumeBinding, in: 0...1, step: 0.05)
                             .accessibilityLabel("Voice volume")
                             .accessibilityValue("\(volumePercent) percent")
@@ -1119,6 +1295,15 @@ struct PreferencesView: View {
                         Text("\(volumePercent)%")
                             .monospacedDigit()
                             .frame(width: 46, alignment: .trailing)
+                    }
+
+                    if volumePercent == 0 {
+                        Label(
+                            "Voice volume is at 0%, so spoken reminders will be silent.",
+                            systemImage: "speaker.slash.fill"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                     }
                 }
 
@@ -1141,6 +1326,7 @@ struct PreferencesView: View {
                             Button("Open Notification Settings") {
                                 notificationManager.openSystemSettings()
                             }
+                            .buttonStyle(BeddySecondaryButtonStyle())
                             .accessibilityIdentifier("nudge.openNotificationSettings")
                         }
                     }
@@ -1212,6 +1398,7 @@ struct PreferencesView: View {
                     Button("Open Login Items Settings") {
                         loginItemManager.openSystemSettings()
                     }
+                    .buttonStyle(BeddySecondaryButtonStyle())
                     .accessibilityLabel("Open Login Items Settings")
                     .accessibilityIdentifier("startup.openSettings")
                 } else if loginItemManager.state == .unavailable {
@@ -1234,12 +1421,14 @@ struct PreferencesView: View {
                     Button("Show Welcome Guide") {
                         settings.replayOnboarding()
                     }
+                    .buttonStyle(BeddySecondaryButtonStyle())
                     .accessibilityIdentifier("startup.replayOnboarding")
                     .accessibilityHint("Shows the original setup guidance without changing settings")
 
                     Button("Restore Recommended Defaults…", role: .destructive) {
                         showingRestoreDefaultsConfirmation = true
                     }
+                    .buttonStyle(BeddySecondaryButtonStyle(destructive: true))
                     .accessibilityIdentifier("startup.restoreDefaults")
                     .accessibilityHint("Asks before restoring Beddy Butler settings")
                 }
@@ -1258,7 +1447,7 @@ struct PreferencesView: View {
                 notificationManager.setEnabled(false, settings: settings)
                 settings.restoreRecommendedDefaults()
                 showingTonightOverride = false
-                scheduler.recalculate()
+                scheduler.resetAfterDefaultsRestore()
                 AccessibilityAnnouncer.post("Recommended defaults restored.")
             }
             Button("Cancel", role: .cancel) {}
@@ -1322,50 +1511,28 @@ struct PreferencesView: View {
         ButlerPersonality.allCases.filter { $0.capped(at: settings.personality) == settings.personality }
     }
 
-    private var headerStatusTitle: String {
-        if !settings.hasActivatedSchedule { return "Awaiting setup" }
-        if scheduler.hasFinishedTonight { return "Finished" }
-        if scheduler.visualNudgePending {
-            return "Nudge waiting"
+    private var headerStatus: (title: String, symbol: String, tint: Color) {
+        switch scheduler.eveningState {
+        case .awaitingSetup:
+            ("Awaiting setup", "clock", BeddyPalette.blueBright)
+        case .finishedTonight:
+            ("Finished", "moon.zzz.fill", BeddyPalette.violet)
+        case .visualNudgeWaiting:
+            ("Nudge waiting", "bell.badge.fill", BeddyPalette.warm)
+        case .snoozed:
+            ("Snoozed", "timer", BeddyPalette.warm)
+        case .paused:
+            ("Paused", "pause.fill", BeddyPalette.warm)
+        case .scheduled:
+            ("On duty", "checkmark.circle.fill", BeddyPalette.success)
+        case .noSchedule:
+            ("Needs a schedule", "exclamationmark.circle.fill", BeddyPalette.faint)
         }
-        if settings.isMuted() {
-            return "Paused"
-        }
-        if scheduler.nextNudge != nil {
-            return "On duty"
-        }
-        return "Needs a schedule"
     }
 
-    private var headerStatusSymbol: String {
-        if !settings.hasActivatedSchedule { return "clock" }
-        if scheduler.hasFinishedTonight { return "moon.zzz.fill" }
-        if scheduler.visualNudgePending {
-            return "bell.badge.fill"
-        }
-        if settings.isMuted() {
-            return "pause.fill"
-        }
-        if scheduler.nextNudge != nil {
-            return "checkmark.circle.fill"
-        }
-        return "exclamationmark.circle.fill"
-    }
-
-    private var headerStatusTint: Color {
-        if !settings.hasActivatedSchedule { return BeddyPalette.blueBright }
-        if scheduler.hasFinishedTonight { return BeddyPalette.violet }
-        if scheduler.visualNudgePending {
-            return BeddyPalette.warm
-        }
-        if settings.isMuted() {
-            return BeddyPalette.warm
-        }
-        if scheduler.nextNudge != nil {
-            return BeddyPalette.success
-        }
-        return BeddyPalette.faint
-    }
+    private var headerStatusTitle: String { headerStatus.title }
+    private var headerStatusSymbol: String { headerStatus.symbol }
+    private var headerStatusTint: Color { headerStatus.tint }
 
     /// Faint is too low in contrast for text, so the pill label uses muted in that state.
     private var headerStatusTextColor: Color {
@@ -1373,51 +1540,54 @@ struct PreferencesView: View {
     }
 
     private var scheduleHeading: String {
-        if !settings.hasActivatedSchedule { return "Awaiting setup" }
-        if scheduler.hasFinishedTonight { return "Good night." }
-        if scheduler.visualNudgePending {
-            return
-                scheduler.pendingVisualNudgeCount == 1
+        switch scheduler.eveningState {
+        case .awaitingSetup:
+            return "Awaiting setup"
+        case .finishedTonight:
+            return "Good night."
+        case .visualNudgeWaiting(let count, _, _, _):
+            return count == 1
                 ? "Visual bedtime nudge waiting"
-                : "\(scheduler.pendingVisualNudgeCount) visual bedtime nudges waiting"
-        }
-        if let mutedUntil = settings.mutedUntil, settings.isMuted() {
-            return "Paused until \(LocalizedScheduleText.dayAndTime(mutedUntil))"
-        }
-        if let nextNudge = scheduler.nextNudge {
+                : "\(count) visual bedtime nudges waiting"
+        case .snoozed(let until):
+            return "Snoozed until \(LocalizedScheduleText.dayAndTime(until))"
+        case .paused(let until):
+            return "Paused until \(LocalizedScheduleText.dayAndTime(until))"
+        case .scheduled(let nextNudge, _):
             return "Next nudge: \(LocalizedScheduleText.dayAndTime(nextNudge))"
+        case .noSchedule:
+            return "Waiting for a valid bedtime window"
         }
-        return "Waiting for a valid bedtime window"
     }
 
     private func scheduleDetail(relativeTo referenceDate: Date) -> String {
-        if !settings.hasActivatedSchedule { return "Press Start Beddy Butler when ready." }
-        if scheduler.hasFinishedTonight {
-            if let nextNudge = scheduler.nextNudge {
+        switch scheduler.eveningState {
+        case .awaitingSetup:
+            return "Press Start Beddy Butler when ready."
+        case .finishedTonight(let nextNudge):
+            if let nextNudge {
                 return "Next reminder: \(LocalizedScheduleText.dayAndTime(nextNudge))."
             }
             return "No further reminders scheduled."
-        }
-        if scheduler.visualNudgePending {
+        case .visualNudgeWaiting:
             return "The menu-bar badge and count remain until you acknowledge them."
-        }
-        if settings.isMuted() {
+        case .snoozed, .paused:
             return "Beddy Butler will remain quiet, then continue automatically."
-        }
-        guard let nextNudge = scheduler.nextNudge else {
+        case .scheduled(let nextNudge, let personality):
+            let relative = RelativeDateTimeFormatter().localizedString(for: nextNudge, relativeTo: referenceDate)
+            let presentation =
+                switch settings.nudgeDelivery {
+                case .sound:
+                    "\(personality.title) voice"
+                case .visual:
+                    "Visual badge"
+                case .both:
+                    "\(personality.title) voice and visual badge"
+                }
+            return "\(presentation), \(relative)."
+        case .noSchedule:
             return "Adjust the bedtime window below to resume scheduling."
         }
-        let relative = RelativeDateTimeFormatter().localizedString(for: nextNudge, relativeTo: referenceDate)
-        let presentation =
-            switch settings.nudgeDelivery {
-            case .sound:
-                "\(scheduler.nextPersonality.title) voice"
-            case .visual:
-                "Visual badge"
-            case .both:
-                "\(scheduler.nextPersonality.title) voice and visual badge"
-            }
-        return "\(presentation), \(relative)."
     }
 
     private var snoozeHelp: String {
@@ -1462,6 +1632,15 @@ struct PreferencesView: View {
         Int((settings.voiceVolume * 100).rounded())
     }
 
+    private var volumeSymbol: String {
+        switch volumePercent {
+        case 0: "speaker.slash"
+        case 1...33: "speaker.wave.1"
+        case 34...66: "speaker.wave.2"
+        default: "speaker.wave.3"
+        }
+    }
+
     private var visibleStatusMessage: String {
         let event = scheduler.lastEvent
         if !event.isEmpty, event != "Schedule is active.", !isStaleStatusReceipt(event) {
@@ -1486,7 +1665,8 @@ struct PreferencesView: View {
             event,
             nextNudge: scheduler.nextNudge,
             isMuted: settings.isMuted(),
-            canSnooze: scheduler.canSnooze
+            canSnooze: scheduler.canSnooze,
+            visualNudgePending: scheduler.visualNudgePending
         )
     }
 
@@ -1494,7 +1674,8 @@ struct PreferencesView: View {
         _ event: String,
         nextNudge: Date?,
         isMuted: Bool,
-        canSnooze: Bool
+        canSnooze: Bool,
+        visualNudgePending: Bool = false
     ) -> Bool {
         if event == "No valid bedtime window is configured."
             || event == "No bedtime window is available to mute."
@@ -1503,6 +1684,14 @@ struct PreferencesView: View {
         }
         if event == "Snooze is available during your bedtime window." {
             return canSnooze || isMuted
+        }
+        let describesWaitingBadge =
+            event == "Visual badge preview is waiting in the menu bar."
+            || event == "Visual bedtime badge is waiting in the menu bar."
+            || event.hasSuffix(" Visual badge preview is waiting in the menu bar.")
+            || event.hasSuffix(" Visual bedtime badge is waiting in the menu bar.")
+        if describesWaitingBadge, !visualNudgePending {
+            return true
         }
         let describesPause =
             event.hasPrefix("Snoozed until ")
@@ -1528,109 +1717,65 @@ struct PreferencesView: View {
         }
     }
 
-    private func timeBinding(seconds: Int, update: @escaping (Int) -> Void) -> Binding<Date> {
-        Binding(
-            get: { WallClockTime.date(for: seconds) },
-            set: { update((WallClockTime.seconds(from: $0) / 60) * 60) }
-        )
+    private func settingBinding<Value>(
+        _ keyPath: KeyPath<AppSettings, Value>,
+        _ update: @escaping (Value) -> Void
+    ) -> Binding<Value> {
+        Binding(get: { settings[keyPath: keyPath] }, set: update)
     }
 
     private var frequencyBinding: Binding<Double> {
-        Binding(
-            get: { settings.frequencyMinutes },
-            set: { value in settings.updateFrequencyMinutes(value) }
-        )
+        settingBinding(\.frequencyMinutes, settings.updateFrequencyMinutes)
     }
 
     private var personalityBinding: Binding<ButlerPersonality> {
-        Binding(
-            get: { settings.personality },
-            set: { value in settings.updatePersonality(value) }
-        )
+        settingBinding(\.personality, settings.updatePersonality)
     }
 
     private var progressiveBinding: Binding<Bool> {
-        Binding(
-            get: { settings.progressiveMode },
-            set: { value in settings.updateProgressiveMode(value) }
-        )
+        settingBinding(\.progressiveMode, settings.updateProgressiveMode)
     }
 
     private var alternateScheduleBinding: Binding<Bool> {
-        Binding(
-            get: { settings.alternateScheduleEnabled },
-            set: { settings.updateAlternateScheduleEnabled($0) }
-        )
+        settingBinding(\.alternateScheduleEnabled, settings.updateAlternateScheduleEnabled)
     }
 
     private var tonightOverrideBinding: Binding<Bool> {
         Binding(
-            get: {
-                settings.tonightOverridePending()
-            },
-            set: { enabled in
-                if enabled {
-                    settings.enableTonightOverride()
-                } else {
-                    settings.clearTonightOverride()
-                }
-            }
+            get: { settings.tonightOverridePending() },
+            set: { $0 ? settings.enableTonightOverride() : settings.clearTonightOverride() }
         )
     }
 
     private var alternateSchedulePatternBinding: Binding<AlternateSchedulePattern> {
-        Binding(
-            get: { settings.alternateSchedulePattern },
-            set: { settings.updateAlternateSchedulePattern($0) }
-        )
+        settingBinding(\.alternateSchedulePattern, settings.updateAlternateSchedulePattern)
     }
 
     private var rotationAnchorDateBinding: Binding<Date> {
-        Binding(
-            get: { settings.rotationAnchorDate },
-            set: { settings.updateRotationAnchorDate($0) }
-        )
+        settingBinding(\.rotationAnchorDate) { settings.updateRotationAnchorDate($0) }
     }
 
     private var rotationPrimaryDaysBinding: Binding<Int> {
-        Binding(
-            get: { settings.rotationPrimaryDays },
-            set: { settings.updateRotationPrimaryDays($0) }
-        )
+        settingBinding(\.rotationPrimaryDays, settings.updateRotationPrimaryDays)
     }
 
     private var rotationAlternateDaysBinding: Binding<Int> {
-        Binding(
-            get: { settings.rotationAlternateDays },
-            set: { settings.updateRotationAlternateDays($0) }
-        )
+        settingBinding(\.rotationAlternateDays, settings.updateRotationAlternateDays)
     }
 
     private var notificationAlertBinding: Binding<Bool> {
-        Binding(
-            get: { settings.notificationAlertsEnabled },
-            set: { notificationManager.setEnabled($0, settings: settings) }
-        )
+        settingBinding(\.notificationAlertsEnabled) { notificationManager.setEnabled($0, settings: settings) }
     }
 
     private var volumeBinding: Binding<Double> {
-        Binding(
-            get: { settings.voiceVolume },
-            set: { value in settings.updateVoiceVolume(value) }
-        )
+        settingBinding(\.voiceVolume, settings.updateVoiceVolume)
     }
 
     private var nudgeDeliveryBinding: Binding<NudgeDelivery> {
-        Binding(
-            get: { settings.nudgeDelivery },
-            set: { value in settings.updateNudgeDelivery(value) }
-        )
+        settingBinding(\.nudgeDelivery, settings.updateNudgeDelivery)
     }
 
     private var launchAtLoginBinding: Binding<Bool> {
-        Binding(
-            get: { loginItemManager.isEnabled },
-            set: { value in loginItemManager.setEnabled(value) }
-        )
+        Binding(get: { loginItemManager.isEnabled }, set: loginItemManager.setEnabled)
     }
 }

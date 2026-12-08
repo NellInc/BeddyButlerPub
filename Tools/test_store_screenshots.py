@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 try:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageChops, ImageDraw
 except ImportError:  # Pillow is only needed for marketing artwork.
     Image = None
 
@@ -71,11 +71,16 @@ def preferences_capture(path: Path) -> None:
 
 def count(image: Image.Image, colour: tuple[int, int, int], box=None) -> int:
     region = image.crop(box) if box else image
-    return sum(
-        1
-        for pixel in region.getdata()
-        if all(abs(channel - target) <= 12 for channel, target in zip(pixel, colour))
+    target = Image.new("RGB", region.size, colour)
+    red, green, blue = ImageChops.difference(region, target).split()
+    matched = ImageChops.darker(
+        ImageChops.darker(
+            red.point(lambda delta: 255 if delta <= 12 else 0),
+            green.point(lambda delta: 255 if delta <= 12 else 0),
+        ),
+        blue.point(lambda delta: 255 if delta <= 12 else 0),
     )
+    return matched.histogram()[255]
 
 
 def fill_area(card: int, scale: float) -> float:
@@ -142,10 +147,11 @@ class StoreScreenshotTests(unittest.TestCase):
     def test_popover_keeps_right_margin_and_rounded_corners(self) -> None:
         for name in ("01-gentler-evenings.png", "04-accessible-nudges.png"):
             image = self.slide(name)
+            scanline = list(image.crop((W // 2, 800, W, 801)).getdata())
             magenta = [
-                x
-                for x in range(W // 2, W)
-                if count(image, POPOVER, (x, 800, x + 1, 801))
+                W // 2 + offset
+                for offset, pixel in enumerate(scanline)
+                if all(abs(channel - target) <= 12 for channel, target in zip(pixel, POPOVER))
             ]
             self.assertEqual(max(magenta), W - 180 - 1, name)
             left = min(magenta)

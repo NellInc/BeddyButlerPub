@@ -17,6 +17,10 @@ enum ApplicationMetadata {
         "Version \(shortVersion) · Build \(buildNumber)"
     }
 
+    static var versionCopyText: String {
+        "\(displayName) \(shortVersion) (Build \(buildNumber))"
+    }
+
     static var shortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "Unknown"
@@ -30,6 +34,14 @@ enum ApplicationMetadata {
 
 @MainActor
 struct AboutBeddyButlerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var copiedVersion = false
+    @State private var hoveringVersion = false
+
+    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+
     var body: some View {
         ZStack {
             BeddyBackdrop()
@@ -42,6 +54,18 @@ struct AboutBeddyButlerView: View {
                     .scaledToFit()
                     .frame(width: 154, height: 154)
                     .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                            .strokeBorder(
+                                strongEdges ? BeddyPalette.lineStrong : Color.white.opacity(0.16),
+                                lineWidth: 1
+                            )
+                    }
+                    .shadow(
+                        color: reduceTransparency ? .clear : .black.opacity(0.42),
+                        radius: 24,
+                        y: 12
+                    )
                     .accessibilityLabel("Beddy Butler yawning beside a crescent moon")
                     .accessibilityIdentifier("about.icon")
 
@@ -57,18 +81,52 @@ struct AboutBeddyButlerView: View {
                     .foregroundStyle(BeddyPalette.blueBright)
                     .padding(.top, 5)
 
-                Text(ApplicationMetadata.versionDescription)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(BeddyPalette.muted)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(ApplicationMetadata.versionCopyText, forType: .string)
+                    copiedVersion = true
+                    AccessibilityAnnouncer.post("Copied \(ApplicationMetadata.versionCopyText).")
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(1.8))
+                        copiedVersion = false
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: copiedVersion ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.blue)
+                        Text(copiedVersion ? "Copied version" : ApplicationMetadata.versionDescription)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.muted)
+                    }
                     .padding(.horizontal, 13)
                     .padding(.vertical, 7)
-                    .background(BeddyPalette.glass, in: Capsule())
+                    .background(
+                        reduceTransparency
+                            ? BeddyPalette.night
+                            : (hoveringVersion ? BeddyPalette.glassStrong : BeddyPalette.glass),
+                        in: Capsule()
+                    )
                     .overlay {
                         Capsule()
-                            .strokeBorder(BeddyPalette.line, lineWidth: 1)
+                            .strokeBorder(
+                                copiedVersion
+                                    ? BeddyPalette.success.opacity(0.55)
+                                    : (strongEdges || hoveringVersion
+                                        ? BeddyPalette.lineStrong : BeddyPalette.line),
+                                lineWidth: 1
+                            )
                     }
-                    .padding(.top, 15)
+                }
+                .buttonStyle(.plain)
+                .onHover { hoveringVersion = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: copiedVersion)
+                .help("Copy version and build number for support reports.")
+                .accessibilityLabel(ApplicationMetadata.versionDescription)
+                .accessibilityHint("Copies the version and build number to the clipboard")
+                .accessibilityIdentifier("about.version")
+                .padding(.top, 15)
 
                 Text(
                     "Beddy Butler waits quietly in your menu bar, then offers a gentle, persistent, occasionally theatrical reminder that tomorrow deserves a rested you."

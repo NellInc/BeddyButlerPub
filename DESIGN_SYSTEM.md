@@ -12,7 +12,7 @@ The shipped interface remains native SwiftUI. The canonical implementation is:
 * `Beddy Butler/ButlerRigView.swift` for the deformable character mesh and personality motion.
 * `Website/assets/styles.css` for the corresponding website presentation.
 
-The colour tokens are defined in `BeddyPalette` in `BeddyDesign.swift` and mirrored, except Night Lifted, Success, Orb Bottom, Orb Glyph, Card Eyebrow, and Schedule Time, in the `:root` block of `Website/assets/styles.css`: Night `#061126`, Night Deep `#030916`, Night Lifted `#07152C`, Ink `#F6F9FF`, Muted `#AEBBD0`, Faint `#7889A5` (`#8A9DB9` on the web for AA contrast on cards), Blue `#80C6FF`, Blue Bright `#A9DDFF`, Violet `#9EA9FF`, Warm `#F2B375`, Zombie `#A6D18A`, Success `#A6E2BE`, Glass `#0F1F3A` at 74% (62% on the web), Glass Strong `#0E1D36` at 90% (88% on the web), Line white at 12%, and Line Strong white at 20%.
+The colour tokens are defined in `BeddyPalette` in `BeddyDesign.swift` and mirrored, except Night Lifted, Success, Danger, Orb Bottom, Orb Glyph, Card Eyebrow, and Schedule Time, in the `:root` block of `Website/assets/styles.css`: Night `#061126`, Night Deep `#030916`, Night Lifted `#07152C`, Ink `#F6F9FF`, Muted `#AEBBD0`, Faint `#7889A5` (`#8A9DB9` on the web for AA contrast on cards), Blue `#80C6FF`, Blue Bright `#A9DDFF`, Violet `#9EA9FF`, Warm `#F2B375`, Zombie `#A6D18A`, Success `#A6E2BE`, Danger `#F49292`, Glass `#0F1F3A` at 74% (62% on the web), Glass Strong `#0E1D36` at 90% (88% on the web), Line white at 12%, and Line Strong white at 20%.
 
 ## Artwork masters
 

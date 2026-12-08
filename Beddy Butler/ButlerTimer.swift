@@ -344,6 +344,16 @@ struct ProgressiveState: Equatable, Sendable {
     }
 }
 
+enum ButlerEveningState: Equatable, Sendable {
+    case awaitingSetup
+    case finishedTonight(nextNudge: Date?)
+    case visualNudgeWaiting(count: Int, nextNudge: Date?, mutedUntil: Date?, isSnoozed: Bool)
+    case snoozed(until: Date)
+    case paused(until: Date)
+    case scheduled(nextNudge: Date, personality: ButlerPersonality)
+    case noSchedule
+}
+
 @MainActor
 final class ButlerTimer: NSObject, ObservableObject {
     @Published private(set) var nextNudge: Date?
@@ -394,6 +404,33 @@ final class ButlerTimer: NSObject, ObservableObject {
 
     var visualNudgePending: Bool { settings.pendingVisualNudgeCount > 0 }
     var pendingVisualNudgeCount: Int { settings.pendingVisualNudgeCount }
+
+    var eveningState: ButlerEveningState {
+        eveningState(at: now())
+    }
+
+    func eveningState(at referenceDate: Date) -> ButlerEveningState {
+        if hasFinishedTonight {
+            return .finishedTonight(nextNudge: nextNudge)
+        }
+        if visualNudgePending {
+            let activeMute = settings.isMuted(at: referenceDate) ? settings.mutedUntil : nil
+            return .visualNudgeWaiting(
+                count: pendingVisualNudgeCount,
+                nextNudge: nextNudge,
+                mutedUntil: activeMute,
+                isSnoozed: activeMute != nil && isSnoozed
+            )
+        }
+        guard settings.hasActivatedSchedule else { return .awaitingSetup }
+        if let mutedUntil = settings.mutedUntil, settings.isMuted(at: referenceDate) {
+            return isSnoozed ? .snoozed(until: mutedUntil) : .paused(until: mutedUntil)
+        }
+        if let nextNudge {
+            return .scheduled(nextNudge: nextNudge, personality: nextPersonality)
+        }
+        return .noSchedule
+    }
 
     init(
         settings: AppSettings,
@@ -453,7 +490,7 @@ final class ButlerTimer: NSObject, ObservableObject {
         settings.clearExpiredTonightOverride(at: currentDate)
 
         let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
-        let schedule = weeklySchedule
+        let schedule = settings.weeklySchedule
         let intervalRange = ScheduleCalculator.intervalRange(
             frequencyMinutes: settings.frequencyMinutes
         )
@@ -575,12 +612,17 @@ final class ButlerTimer: NSObject, ObservableObject {
     func muteForCurrentWindow() {
         guard settings.hasActivatedSchedule else { return }
         let currentDate = now()
+        if hasFinishedTonight {
+            lastEvent = "Good night."
+            NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
+            return
+        }
         let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
 
         guard
             let window = calculator.window(
                 containingOrAfter: currentDate,
-                schedule: weeklySchedule
+                schedule: settings.weeklySchedule
             )
         else {
             lastEvent = "No bedtime window is available to mute."
@@ -619,12 +661,23 @@ final class ButlerTimer: NSObject, ObservableObject {
     /// Resumes from any pause. After "I'm heading to bed" this is the same as Undo, so the
     /// badges set aside by finishing are restored rather than discarded.
     func resumeNudges() {
+        let currentDate = now()
+        guard settings.isMuted(at: currentDate) else {
+            refreshTimeDependentState()
+            return
+        }
         if hasFinishedTonight {
-            settings.undoFinishedWindow(at: now())
+            settings.undoFinishedWindow(at: currentDate)
         } else {
             settings.resumeNudges()
         }
         lastEvent = "Nudges resumed."
+    }
+
+    func resetAfterDefaultsRestore() {
+        recalculate()
+        lastEvent = "Recommended defaults restored."
+        NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
     }
 
     func previewSelectedNudge() {
@@ -685,7 +738,7 @@ final class ButlerTimer: NSObject, ObservableObject {
             scheduleBoundaryRefresh(
                 after: currentDate,
                 calculator: ScheduleCalculator(calendar: .autoupdatingCurrent),
-                schedule: weeklySchedule
+                schedule: settings.weeklySchedule
             )
         }
         objectWillChange.send()
@@ -693,6 +746,7 @@ final class ButlerTimer: NSObject, ObservableObject {
     }
 
     @objc private func settingsDidChange() {
+        audioPlayer.updateVolume(settings.voiceVolume)
         recalculate(preservingPendingNudge: true)
     }
 
@@ -752,36 +806,13 @@ final class ButlerTimer: NSObject, ObservableObject {
         guard
             let window = calculator.window(
                 containingOrAfter: date,
-                schedule: weeklySchedule
+                schedule: settings.weeklySchedule
             ),
             window.contains(date)
         else {
             return nil
         }
         return window
-    }
-
-    private var weeklySchedule: WeeklyBedtimeSchedule {
-        WeeklyBedtimeSchedule(
-            startSeconds: settings.startSeconds,
-            bedSeconds: settings.bedSeconds,
-            activeWeekdays: settings.activeWeekdays,
-            alternateScheduleEnabled: settings.alternateScheduleEnabled,
-            alternateWeekdays: settings.alternateScheduleWeekdays,
-            alternateStartSeconds: settings.alternateStartSeconds,
-            alternateBedSeconds: settings.alternateBedSeconds,
-            alternatePattern: settings.alternateSchedulePattern,
-            rotationAnchorDate: settings.rotationAnchorDate,
-            rotationPrimaryDays: settings.rotationPrimaryDays,
-            rotationAlternateDays: settings.rotationAlternateDays,
-            oneNightOverride: settings.tonightOverrideDate.map {
-                OneNightScheduleOverride(
-                    anchorDate: $0,
-                    startSeconds: settings.tonightOverrideStartSeconds,
-                    bedSeconds: settings.tonightOverrideBedSeconds
-                )
-            }
-        )
     }
 
     private func reusablePendingNudge(

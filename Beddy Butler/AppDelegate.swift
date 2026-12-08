@@ -135,7 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         return AppSettings()
     }()
     private lazy var audioPlayer = AudioPlayer()
-    private lazy var notificationManager = LocalNotificationManager()
+    private lazy var notificationManager = LocalNotificationManager(
+        snoozeMinutes: settings.snoozeMinutes
+    )
     private lazy var scheduler = ButlerTimer(
         settings: settings,
         audioPlayer: audioPlayer,
@@ -574,26 +576,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
 
     private func refreshMenuState() {
-        if scheduler.visualNudgePending {
-            nextNudgeItem?.title =
-                scheduler.pendingVisualNudgeCount == 1
-                ? "Visual bedtime nudge waiting"
-                : "\(scheduler.pendingVisualNudgeCount) visual bedtime nudges waiting"
-        } else if scheduler.hasFinishedTonight {
-            if let nextNudge = scheduler.nextNudge {
-                nextNudgeItem?.title =
-                    "Good night · Next: \(LocalizedScheduleText.dayAndTime(nextNudge))"
-            } else {
-                nextNudgeItem?.title = "Good night"
-            }
-        } else if let mutedUntil = settings.mutedUntil, settings.isMuted() {
-            nextNudgeItem?.title =
-                "Paused until \(LocalizedScheduleText.dayAndTime(mutedUntil))"
-        } else if let nextNudge = scheduler.nextNudge {
-            nextNudgeItem?.title = "Next nudge: \(LocalizedScheduleText.dayAndTime(nextNudge))"
-        } else {
-            nextNudgeItem?.title = "Next nudge: none scheduled"
-        }
+        notificationManager.updateSnoozeMinutes(settings.snoozeMinutes)
+        let eveningState = scheduler.eveningState
+        let statusPresentation = menuStatusPresentation(for: eveningState)
+        nextNudgeItem?.title = statusPresentation.menuTitle
 
         switch settings.nudgeDelivery {
         case .sound:
@@ -629,43 +615,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         resumeItem?.isHidden = !(settings.isMuted() && scheduler.isSnoozed)
 
         if let button = statusItem?.button {
-            let mutedUntil = settings.isMuted() ? settings.mutedUntil : nil
-            if scheduler.visualNudgePending {
-                button.image = MenuBarIcon.make(state: .pendingVisualNudge)
-                button.setAccessibilityLabel("Beddy Butler, \(pendingVisualDescription)")
-            } else if scheduler.hasFinishedTonight {
-                button.image = MenuBarIcon.make(state: .muted)
-                button.setAccessibilityLabel("Beddy Butler, finished for tonight")
-            } else if let mutedUntil {
-                button.image = MenuBarIcon.make(state: .muted)
-                button.setAccessibilityLabel(
-                    "Beddy Butler, paused until \(LocalizedScheduleText.dayAndTime(mutedUntil))"
-                )
-            } else {
-                button.image = MenuBarIcon.make(state: .normal)
-                button.setAccessibilityLabel("Beddy Butler")
-            }
-            if scheduler.visualNudgePending {
-                button.toolTip =
-                    "Beddy Butler, \(pendingVisualDescription). Open the menu to acknowledge."
-            } else if scheduler.hasFinishedTonight {
-                if let nextNudge = scheduler.nextNudge {
-                    button.toolTip =
-                        "Beddy Butler is finished for tonight. Next nudge: \(LocalizedScheduleText.dayAndTime(nextNudge))"
-                } else {
-                    button.toolTip = "Beddy Butler is finished for tonight"
-                }
-            } else if let mutedUntil {
-                button.toolTip =
-                    "Beddy Butler is paused until \(LocalizedScheduleText.dayAndTime(mutedUntil))"
-            } else if let nextNudge = scheduler.nextNudge {
-                let nudgeName =
-                    settings.nudgeDelivery == .visual ? "nudge" : "\(scheduler.nextPersonality.title) nudge"
-                button.toolTip =
-                    "Beddy Butler, next \(nudgeName): \(LocalizedScheduleText.dayAndTime(nextNudge))"
-            } else {
-                button.toolTip = "Beddy Butler, no nudge scheduled"
-            }
+            button.image = MenuBarIcon.make(state: statusPresentation.iconState)
+            button.setAccessibilityLabel(statusPresentation.accessibilityLabel)
+            button.toolTip = statusPresentation.toolTip
         }
 
         loginItemManager.refresh()
@@ -678,6 +630,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             loginItemManager.state == .requiresApproval
             ? "Approval is required in System Settings"
             : nil
+    }
+
+    private func menuStatusPresentation(
+        for state: ButlerEveningState
+    ) -> (menuTitle: String, iconState: MenuBarIcon.State, accessibilityLabel: String, toolTip: String) {
+        switch state {
+        case .visualNudgeWaiting(let count, _, _, _):
+            let description =
+                count == 1
+                ? "one visual bedtime nudge waiting"
+                : "\(count) visual bedtime nudges waiting"
+            let title =
+                count == 1
+                ? "Visual bedtime nudge waiting"
+                : "\(count) visual bedtime nudges waiting"
+            return (
+                title,
+                .pendingVisualNudge,
+                "Beddy Butler, \(description)",
+                "Beddy Butler, \(description). Open the menu to acknowledge."
+            )
+        case .finishedTonight(let nextNudge):
+            if let nextNudge {
+                let formatted = LocalizedScheduleText.dayAndTime(nextNudge)
+                return (
+                    "Good night · Next: \(formatted)",
+                    .muted,
+                    "Beddy Butler, finished for tonight",
+                    "Beddy Butler is finished for tonight. Next nudge: \(formatted)"
+                )
+            }
+            return (
+                "Good night",
+                .muted,
+                "Beddy Butler, finished for tonight",
+                "Beddy Butler is finished for tonight"
+            )
+        case .snoozed(let until):
+            let formatted = LocalizedScheduleText.dayAndTime(until)
+            return (
+                "Snoozed until \(formatted)",
+                .muted,
+                "Beddy Butler, snoozed until \(formatted)",
+                "Beddy Butler is snoozed until \(formatted)"
+            )
+        case .paused(let until):
+            let formatted = LocalizedScheduleText.dayAndTime(until)
+            return (
+                "Paused until \(formatted)",
+                .muted,
+                "Beddy Butler, paused until \(formatted)",
+                "Beddy Butler is paused until \(formatted)"
+            )
+        case .scheduled(let nextNudge, let personality):
+            let formatted = LocalizedScheduleText.dayAndTime(nextNudge)
+            let nudgeName =
+                settings.nudgeDelivery == .visual ? "nudge" : "\(personality.title) nudge"
+            return (
+                "Next nudge: \(formatted)",
+                .normal,
+                "Beddy Butler",
+                "Beddy Butler, next \(nudgeName): \(formatted)"
+            )
+        case .awaitingSetup, .noSchedule:
+            return (
+                "Next nudge: none scheduled",
+                .normal,
+                "Beddy Butler",
+                "Beddy Butler, no nudge scheduled"
+            )
+        }
     }
 
     private func registerForSystemChanges() {
@@ -713,12 +736,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             name: .beddyScheduleDidChange,
             object: scheduler
         )
-    }
-
-    private var pendingVisualDescription: String {
-        scheduler.pendingVisualNudgeCount == 1
-            ? "one visual bedtime nudge waiting"
-            : "\(scheduler.pendingVisualNudgeCount) visual bedtime nudges waiting"
     }
 
     private func configureNotificationActions() {
@@ -769,7 +786,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
 
     @objc private func toggleMute(_ sender: Any?) {
-        if settings.isMuted() && !scheduler.isSnoozed {
+        if let menuItem = sender as? NSMenuItem {
+            if menuItem.title == "Undo Finish" {
+                undoFinishTonight()
+                return
+            }
+            if menuItem.title == "Resume Nudges" {
+                resumeNudges()
+                return
+            }
+        }
+        if scheduler.hasFinishedTonight {
+            undoFinishTonight()
+        } else if settings.isMuted() && !scheduler.isSnoozed {
             resumeNudges()
         } else {
             pauseTonight()
@@ -781,7 +810,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
 
     private func togglePopoverPause() {
-        if settings.isMuted() {
+        if scheduler.hasFinishedTonight {
+            undoFinishTonight()
+        } else if settings.isMuted() {
             resumeNudges()
         } else {
             pauseTonight()
@@ -910,7 +941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 )
             }
             try writeSnapshot(
-                of: makeTonightPopoverView().fixedSize(horizontal: false, vertical: true),
+                of: makeTonightPopoverView(staticCapture: true).fixedSize(horizontal: false, vertical: true),
                 proposedWidth: 420,
                 to: directory.appendingPathComponent("tonight-popover.png")
             )
@@ -1054,10 +1085,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         try pngData.write(to: destination, options: .atomic)
     }
 
-    private func makeTonightPopoverView() -> TonightPopoverView {
+    private func makeTonightPopoverView(staticCapture: Bool = false) -> TonightPopoverView {
         TonightPopoverView(
             settings: settings,
             scheduler: scheduler,
+            staticCapture: staticCapture,
             openPreferences: { [weak self] in self?.showPreferences(nil) },
             openAbout: { [weak self] in self?.showAbout(nil) },
             preview: { [weak self] in self?.previewButler(nil) },

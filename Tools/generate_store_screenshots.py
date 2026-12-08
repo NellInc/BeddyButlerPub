@@ -118,61 +118,38 @@ def background(
     secondary: tuple[int, int, int],
 ) -> Image.Image:
     """Render a smooth midnight gradient with two soft glows."""
-    scale = 4
+    scale = 6
     width, height = W // scale, H // scale
-    image = Image.new("RGB", (width, height), "#061126")
-    pixels = image.load()
+    a0, a1, a2 = accent[0] * 0.23, accent[1] * 0.22, accent[2] * 0.25
+    s0, s1, s2 = secondary[0] * 0.14, secondary[1] * 0.13, secondary[2] * 0.15
+    rx_term = [((x - width * 0.82) / (width * 0.58)) ** 2 for x in range(width)]
+    lx_term = [((x - width * 0.03) / (width * 0.62)) ** 2 for x in range(width)]
+    vx_term = [(x / width) - 0.5 for x in range(width)]
+    buf = bytearray(width * height * 3)
+    offset = 0
     for y in range(height):
+        ry = ((y - height * 0.20) / (height * 0.72)) ** 2
+        ly = ((y - height * 0.90) / (height * 0.70)) ** 2
+        vy = (y / height) - 0.5
+        vy2 = vy * vy
         for x in range(width):
-            right_glow = max(
-                0.0,
-                1.0
-                - (
-                    ((x - width * 0.82) / (width * 0.58)) ** 2
-                    + ((y - height * 0.20) / (height * 0.72)) ** 2
-                ),
-            )
-            left_glow = max(
-                0.0,
-                1.0
-                - (
-                    ((x - width * 0.03) / (width * 0.62)) ** 2
-                    + ((y - height * 0.90) / (height * 0.70)) ** 2
-                ),
-            )
-            vignette = max(
-                0.0,
-                math.hypot((x / width) - 0.5, (y / height) - 0.5) - 0.25,
-            )
-            pixels[x, y] = (
-                max(
-                    0,
-                    int(
-                        5
-                        + accent[0] * right_glow * 0.23
-                        + secondary[0] * left_glow * 0.14
-                        - 9 * vignette
-                    ),
-                ),
-                max(
-                    0,
-                    int(
-                        14
-                        + accent[1] * right_glow * 0.22
-                        + secondary[1] * left_glow * 0.13
-                        - 10 * vignette
-                    ),
-                ),
-                max(
-                    0,
-                    int(
-                        31
-                        + accent[2] * right_glow * 0.25
-                        + secondary[2] * left_glow * 0.15
-                        - 7 * vignette
-                    ),
-                ),
-            )
+            rg = 1.0 - (rx_term[x] + ry)
+            if rg < 0.0:
+                rg = 0.0
+            lg = 1.0 - (lx_term[x] + ly)
+            if lg < 0.0:
+                lg = 0.0
+            vig = math.sqrt(vx_term[x] * vx_term[x] + vy2) - 0.25
+            if vig < 0.0:
+                vig = 0.0
+            r = int(5 + a0 * rg + s0 * lg - 9 * vig)
+            g = int(14 + a1 * rg + s1 * lg - 10 * vig)
+            b = int(31 + a2 * rg + s2 * lg - 7 * vig)
+            buf[offset] = 0 if r < 0 else (255 if r > 255 else r)
+            buf[offset + 1] = 0 if g < 0 else (255 if g > 255 else g)
+            buf[offset + 2] = 0 if b < 0 else (255 if b > 255 else b)
+            offset += 3
+    image = Image.frombytes("RGB", (width, height), bytes(buf))
     image = image.resize((W, H), Image.Resampling.BICUBIC).convert("RGBA")
     # ImageDraw replaces RGBA pixels instead of blending, so translucent
     # shapes go on a transparent layer that is composited afterwards.
@@ -253,15 +230,27 @@ def add_text(
 
 
 def rounded_mask(size: tuple[int, int], radius: float) -> Image.Image:
-    """Return an antialiased rounded-rectangle alpha mask."""
+    """Return an antialiased rounded-rectangle alpha mask by supersampling only the corners."""
+    width, height = size
+    r = max(1, min(round(radius), width // 2, height // 2))
     supersample = 4
-    mask = Image.new("L", (size[0] * supersample, size[1] * supersample), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (0, 0, mask.width - 1, mask.height - 1),
-        radius=round(radius * supersample),
+    corner = Image.new("L", (r * supersample, r * supersample), 0)
+    ImageDraw.Draw(corner).pieslice(
+        (0, 0, r * supersample * 2 - 1, r * supersample * 2 - 1),
+        180,
+        270,
         fill=255,
     )
-    return mask.resize(size, Image.Resampling.LANCZOS)
+    tl = corner.resize((r, r), Image.Resampling.LANCZOS)
+    mask = Image.new("L", size, 255)
+    mask.paste(tl, (0, 0))
+    mask.paste(tl.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (width - r, 0))
+    mask.paste(tl.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (0, height - r))
+    mask.paste(
+        tl.transpose(Image.Transpose.ROTATE_180),
+        (width - r, height - r),
+    )
+    return mask
 
 
 def round_corners(image: Image.Image, radius: float) -> Image.Image:
@@ -361,16 +350,55 @@ def card_inset(image: Image.Image, card: int, label: str) -> Image.Image:
     )
 
 
+def composite_drop_shadow(
+    canvas: Image.Image,
+    subject: Image.Image,
+    x: int,
+    y: int,
+    *,
+    offset_x: int = 0,
+    offset_y: int = 28,
+    blur_radius: int = 48,
+    opacity: float = 0.30,
+) -> None:
+    """Composite a tight, downscaled Gaussian drop shadow behind subject."""
+    pad = blur_radius * 3
+    box_w = subject.width + pad * 2
+    box_h = subject.height + pad * 2
+    downscale = 2 if blur_radius >= 24 else 1
+    small_w = max(1, round(box_w / downscale))
+    small_h = max(1, round(box_h / downscale))
+    small_subject = subject.resize(
+        (max(1, round(subject.width / downscale)), max(1, round(subject.height / downscale))),
+        Image.Resampling.BILINEAR,
+    )
+    shadow = Image.new("RGBA", (small_w, small_h), (0, 0, 0, 0))
+    shadow.alpha_composite(
+        small_subject,
+        (round(pad / downscale), round(pad / downscale)),
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(blur_radius / downscale))
+    shadow = shadow.resize((box_w, box_h), Image.Resampling.BILINEAR)
+    shadow.putalpha(shadow.getchannel("A").point(lambda alpha: int(alpha * opacity)))
+    dest_x = x + offset_x - pad
+    dest_y = y + offset_y - pad
+    crop_left = max(0, -dest_x)
+    crop_top = max(0, -dest_y)
+    crop_right = min(box_w, canvas.width - dest_x)
+    crop_bottom = min(box_h, canvas.height - dest_y)
+    if crop_right > crop_left and crop_bottom > crop_top:
+        canvas.alpha_composite(
+            shadow.crop((crop_left, crop_top, crop_right, crop_bottom)),
+            (max(0, dest_x), max(0, dest_y)),
+        )
+
+
 def add_icon(canvas: Image.Image, x: int, y: int, size: int) -> None:
     icon = Image.open(APP_ICON).convert("RGBA")
     icon = icon.resize((size, size), Image.Resampling.LANCZOS)
     # The asset is full-bleed; macOS draws it inside a rounded (squircle) mask.
     icon = round_corners(icon, size * 0.2237)
-    shadow = Image.new("RGBA", (size + 90, size + 90))
-    shadow.alpha_composite(icon, (45, 52))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(30))
-    shadow.putalpha(shadow.getchannel("A").point(lambda alpha: int(alpha * 0.28)))
-    canvas.alpha_composite(shadow, (x - 45, y - 45))
+    composite_drop_shadow(canvas, icon, x, y, offset_y=7, blur_radius=30, opacity=0.28)
     canvas.alpha_composite(icon, (x, y))
 
 
@@ -399,11 +427,7 @@ def add_window(
         x -= source.width
     if y is None:
         y = (H - source.height) // 2
-    shadow = Image.new("RGBA", canvas.size)
-    shadow.alpha_composite(source, (x, y + 28))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(48))
-    shadow.putalpha(shadow.getchannel("A").point(lambda alpha: int(alpha * 0.30)))
-    canvas.alpha_composite(shadow)
+    composite_drop_shadow(canvas, source, x, y, offset_y=28, blur_radius=48, opacity=0.30)
     canvas.alpha_composite(source, (x, y))
     return source.size
 
@@ -417,11 +441,9 @@ def add_character(
 ) -> None:
     character = Image.open(ROOT / f"Artwork Sources/Characters/{name}-2026-4k.png").convert("RGBA")
     character.thumbnail(size, Image.Resampling.LANCZOS)
-    shadow = Image.new("RGBA", character.size)
-    shadow.alpha_composite(character)
-    shadow = shadow.filter(ImageFilter.GaussianBlur(24))
-    shadow.putalpha(shadow.getchannel("A").point(lambda alpha: int(alpha * 0.24)))
-    canvas.alpha_composite(shadow, (x + 16, y + 24))
+    composite_drop_shadow(
+        canvas, character, x, y, offset_x=16, offset_y=24, blur_radius=24, opacity=0.24
+    )
     canvas.alpha_composite(character, (x, y))
 
 
@@ -445,29 +467,31 @@ def pill(
         outline=outline,
         width=2,
     )
-    dot_fill = (239, 249, 255, 245) if selected else (*accent, 235)
-    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(layer).ellipse((x + 26, y + 27, x + 50, y + 51), fill=dot_fill)
-    canvas.alpha_composite(layer)
-    draw.text((x + 70, y + 18), label, font=font(29), fill=(245, 250, 255))
+    dot_fill = (7, 18, 37, 230) if selected else (*accent, 235)
+    label_fill = (7, 18, 37) if selected else (245, 250, 255)
+    dot = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
+    ImageDraw.Draw(dot).ellipse((1, 1, 25, 25), fill=dot_fill)
+    canvas.alpha_composite(dot, (x + 25, y + 26))
+    draw.text((x + 70, y + 18), label, font=font(29), fill=label_fill)
 
 
 def add_day_selector(canvas: Image.Image, x: int, y: int, nights: set[str]) -> None:
-    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    row_width = (len(WEEKDAYS) - 1) * 118 + 90
+    layer = Image.new("RGBA", (row_width, 90), (0, 0, 0, 0))
     chips = ImageDraw.Draw(layer)
     for index, night in enumerate(WEEKDAYS):
-        left = x + index * 118
+        left = index * 118
         selected = night in nights
         fill = (68, 144, 210, 225) if selected else (255, 255, 255, 20)
         outline = (135, 208, 255, 155) if selected else (255, 255, 255, 48)
         chips.rounded_rectangle(
-            (left, y, left + 88, y + 88),
+            (left, 0, left + 88, 88),
             radius=24,
             fill=fill,
             outline=outline,
             width=2,
         )
-    canvas.alpha_composite(layer)
+    canvas.alpha_composite(layer, (x, y))
     draw = ImageDraw.Draw(canvas)
     for index, night in enumerate(WEEKDAYS):
         left = x + index * 118
@@ -595,7 +619,7 @@ pill(
     180,
     1248,
     360,
-    accent=(135, 121, 230),
+    accent=(166, 158, 248),
     selected=True,
 )
 pill(fourth, "Both", 180, 1356, 250, accent=(93, 183, 176))

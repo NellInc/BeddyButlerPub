@@ -34,6 +34,19 @@ An authoritative line by line transcript catalogue is not present. No release do
 5. Recreate App Store screenshots from accepted native captures after any visible product change.
 6. Record human visual approval for changed character, icon, or screenshot assets.
 
+## Painted character and icon candidate
+
+`Artwork Sources/Rendered` holds the three registered paint masters and the square
+painted app icon. The original 4K art remains the design and geometry reference.
+Run `python3 Tools/prepare_rendered_artwork.py` to produce the native textures,
+web character sprites, app icon sizes, web icons, and social preview. The exporter
+preserves the original rest mattes and canvas sizes; character motion data and
+rendering code do not change. See the provenance file beside the masters.
+
+The menu bar’s system symbols remain state indicators. Store artwork is a
+separate release surface, to be refreshed from accepted native captures before
+a new submission.
+
 ## Legacy artwork
 
 `Artwork Sources/legacy` holds artwork that no longer ships and nothing references: the three 4K `*Icon` imagesets (byte-identical to the `Artwork Sources/Characters` masters), `AboutIcon` (byte-identical to the 1024 px app icon, which the About window and Preferences header now take from the application icon), the 2015 `Butler`, `ButlerLight`, `Moon`, `BedSlider` and `StartSlider` imagesets, and the 2015 `BBPREFS.png` Preferences screenshot. They sit outside the asset catalog, so they are not compiled into `Assets.car`. Move one back into `Beddy Butler/Images.xcassets` only when code references it.

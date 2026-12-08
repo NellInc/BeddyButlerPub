@@ -130,8 +130,14 @@ enum AudioPlayerError: LocalizedError {
 protocol AudioPlaying: AnyObject {
     @discardableResult
     func play(_ personality: ButlerPersonality, volume: Double) throws -> URL
+    /// Smoothly updates the volume of any clip that is still playing.
+    func updateVolume(_ volume: Double)
     /// Fades out and stops any clip that is still playing.
     func stop()
+}
+
+extension AudioPlaying {
+    func updateVolume(_ volume: Double) {}
 }
 
 @MainActor
@@ -186,6 +192,11 @@ final class AudioPlayer: AudioPlaying {
             )
             throw AudioPlayerError.playbackFailed(clip, error)
         }
+    }
+
+    func updateVolume(_ volume: Double) {
+        guard let player, player.isPlaying else { return }
+        player.setVolume(Self.amplitude(forSliderPosition: volume), fadeDuration: 0.05)
     }
 
     func stop() {

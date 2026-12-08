@@ -241,6 +241,51 @@ final class BeddyButlerWallClockTests: XCTestCase {
                 canSnooze: true
             )
         )
+        XCTAssertTrue(
+            PreferencesView.isStaleStatusReceipt(
+                "Visual badge preview is waiting in the menu bar.",
+                nextNudge: future,
+                isMuted: false,
+                canSnooze: false,
+                visualNudgePending: false
+            )
+        )
+        XCTAssertFalse(
+            PreferencesView.isStaleStatusReceipt(
+                "Visual badge preview is waiting in the menu bar.",
+                nextNudge: future,
+                isMuted: false,
+                canSnooze: false,
+                visualNudgePending: true
+            )
+        )
+        XCTAssertTrue(
+            PreferencesView.isStaleStatusReceipt(
+                "Previewed a Shy reminder. Visual badge preview is waiting in the menu bar.",
+                nextNudge: future,
+                isMuted: false,
+                canSnooze: false,
+                visualNudgePending: false
+            )
+        )
+    }
+
+    func testDurationFormatterHandlesSameDayCrossMidnightAndEqualTimes() {
+        XCTAssertEqual(
+            BeddyDurationFormatter.text(startSeconds: 21 * 3_600 + 30 * 60, bedSeconds: 23 * 3_600),
+            "1 hr 30 min"
+        )
+        XCTAssertEqual(
+            BeddyDurationFormatter.text(startSeconds: 22 * 3_600 + 15 * 60, bedSeconds: 23 * 3_600),
+            "45 min"
+        )
+        XCTAssertEqual(
+            BeddyDurationFormatter.text(startSeconds: 22 * 3_600 + 30 * 60, bedSeconds: 30 * 60),
+            "2 hr"
+        )
+        XCTAssertNil(
+            BeddyDurationFormatter.text(startSeconds: 22 * 3_600, bedSeconds: 22 * 3_600)
+        )
     }
 
     func testDayAndTimeRespectsLocaleAndTimeZone() {

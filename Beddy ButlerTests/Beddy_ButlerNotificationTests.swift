@@ -120,6 +120,29 @@ final class BeddyButlerNotificationTests: XCTestCase {
         XCTAssertNotNil(manager.lastError)
     }
 
+    func testSnoozeActionTitleTracksConfiguredDuration() throws {
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center, snoozeMinutes: 30)
+
+        let initialCategory = try XCTUnwrap(center.registeredCategories.first)
+        let initialSnooze = try XCTUnwrap(
+            initialCategory.actions.first { $0.identifier == LocalNotificationManager.snoozeAction }
+        )
+        XCTAssertEqual(initialSnooze.title, "Snooze 30 min")
+        XCTAssertEqual(center.categoryRegistrationCount, 1)
+
+        manager.updateSnoozeMinutes(30)
+        XCTAssertEqual(center.categoryRegistrationCount, 1)
+
+        manager.updateSnoozeMinutes(20)
+        XCTAssertEqual(center.categoryRegistrationCount, 2)
+        let updatedCategory = try XCTUnwrap(center.registeredCategories.first)
+        let updatedSnooze = try XCTUnwrap(
+            updatedCategory.actions.first { $0.identifier == LocalNotificationManager.snoozeAction }
+        )
+        XCTAssertEqual(updatedSnooze.title, "Snooze 20 min")
+    }
+
     private func makeDefaults() -> UserDefaults {
         makeIsolatedDefaults(prefix: "BeddyButler.NotificationTests")
     }
@@ -137,13 +160,18 @@ private final class TestLocalNotificationCenter: LocalNotificationCenter {
     private var requestCompletions: [@Sendable (Bool, (any Error)?) -> Void] = []
 
     private(set) var addedRequests: [UNNotificationRequest] = []
+    private(set) var registeredCategories: Set<UNNotificationCategory> = []
+    private(set) var categoryRegistrationCount = 0
     private(set) var removedPendingIdentifiers: [String] = []
     private(set) var removedDeliveredIdentifiers: [String] = []
     var nextAddError: (any Error)?
 
     func setDelegate(_ delegate: (any UNUserNotificationCenterDelegate)?) {}
 
-    func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
+    func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {
+        registeredCategories = categories
+        categoryRegistrationCount += 1
+    }
 
     func requestAuthorization(
         options: UNAuthorizationOptions,

@@ -1,10 +1,132 @@
 import Foundation
 import SwiftUI
 
+private struct TonightPresentation {
+    let panelTitle: String
+    let statusTitle: String
+    let statusColor: Color
+    let eyebrow: String
+    let value: String
+    let date: Date?
+    let detail: String
+    let symbol: String
+    let accent: Color
+    let orbColors: [Color]
+
+    /// Faint stays on the dot and capsule but is too low in contrast for the status text.
+    var statusTextColor: Color {
+        statusColor == BeddyPalette.faint ? BeddyPalette.muted : statusColor
+    }
+
+    init(state: ButlerEveningState, delivery: NudgeDelivery) {
+        switch state {
+        case .awaitingSetup:
+            panelTitle = "Welcome to the night shift"
+            statusTitle = "Awaiting setup"
+            statusColor = BeddyPalette.faint
+            eyebrow = "NEXT NUDGE"
+            value = "Not started"
+            date = nil
+            detail = "Complete setup in Preferences."
+            symbol = "moon.zzz.fill"
+            accent = BeddyPalette.blue
+            orbColors = [BeddyPalette.blueBright, BeddyPalette.orbBottom]
+        case .finishedTonight(let nextNudge):
+            panelTitle = "Good night."
+            statusTitle = "Finished"
+            statusColor = BeddyPalette.violet
+            eyebrow = "NEXT REMINDER"
+            value = nextNudge.map { LocalizedScheduleText.time($0) } ?? "No plans"
+            date = nextNudge
+            detail = nextNudge == nil ? "No further reminders scheduled" : ""
+            symbol = "moon.zzz.fill"
+            accent = BeddyPalette.violet
+            orbColors = [Color(red: 196 / 255, green: 204 / 255, blue: 1), BeddyPalette.violet]
+        case .visualNudgeWaiting(let count, _, _, _):
+            panelTitle = "A nudge is waiting"
+            statusTitle = "Waiting"
+            statusColor = BeddyPalette.warm
+            eyebrow = "NUDGE WAITING"
+            value = count == 1 ? "Ready" : "\(count) waiting"
+            date = nil
+            detail = "A persistent badge is waiting for you"
+            symbol = "bell.badge.fill"
+            accent = BeddyPalette.warm
+            orbColors = [Color(red: 252 / 255, green: 212 / 255, blue: 158 / 255), BeddyPalette.warm]
+        case .snoozed(let until):
+            panelTitle = "Quiet for a moment"
+            statusTitle = "Snoozed"
+            statusColor = BeddyPalette.warm
+            eyebrow = "SNOOZED UNTIL"
+            value = LocalizedScheduleText.time(until)
+            date = until
+            detail = "Reminders will resume automatically"
+            symbol = "timer"
+            accent = BeddyPalette.warm
+            orbColors = [Color(red: 252 / 255, green: 212 / 255, blue: 158 / 255), BeddyPalette.warm]
+        case .paused(let until):
+            panelTitle = "Rest easy for now"
+            statusTitle = "Paused"
+            statusColor = BeddyPalette.warm
+            eyebrow = "PAUSED UNTIL"
+            value = LocalizedScheduleText.time(until)
+            date = until
+            detail = "Tonight’s reminders are taking a break"
+            symbol = "pause.fill"
+            accent = BeddyPalette.warm
+            orbColors = [Color(red: 252 / 255, green: 212 / 255, blue: 158 / 255), BeddyPalette.warm]
+        case .scheduled(let nextNudge, let personality):
+            panelTitle = "Wind down gently"
+            statusTitle = "On duty"
+            statusColor = BeddyPalette.success
+            eyebrow = "NEXT NUDGE"
+            value = LocalizedScheduleText.time(nextNudge)
+            date = nextNudge
+            symbol = "moon.zzz.fill"
+            switch delivery {
+            case .sound:
+                detail = "\(personality.title) Butler · Sound"
+            case .visual:
+                detail = "Persistent visual badge"
+            case .both:
+                detail = "\(personality.title) Butler · Sound + badge"
+            }
+            if delivery == .visual {
+                accent = BeddyPalette.violet
+                orbColors = [Color(red: 196 / 255, green: 204 / 255, blue: 1), BeddyPalette.violet]
+            } else {
+                switch personality {
+                case .shy:
+                    accent = BeddyPalette.blue
+                    orbColors = [BeddyPalette.blueBright, BeddyPalette.orbBottom]
+                case .insistent:
+                    accent = BeddyPalette.violet
+                    orbColors = [Color(red: 204 / 255, green: 198 / 255, blue: 1), BeddyPalette.violet]
+                case .zombie:
+                    accent = BeddyPalette.zombie
+                    orbColors = [Color(red: 198 / 255, green: 235 / 255, blue: 174 / 255), BeddyPalette.zombie]
+                }
+            }
+        case .noSchedule:
+            panelTitle = "Evening at ease"
+            statusTitle = "At ease"
+            statusColor = BeddyPalette.faint
+            eyebrow = "NEXT NUDGE"
+            value = "No plans"
+            date = nil
+            detail = ""
+            symbol = "moon.zzz.fill"
+            accent = BeddyPalette.blue
+            orbColors = [BeddyPalette.blueBright, BeddyPalette.orbBottom]
+        }
+    }
+}
+
 @MainActor
 struct TonightPopoverView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var scheduler: ButlerTimer
+    var staticCapture = false
 
     let openPreferences: () -> Void
     let openAbout: () -> Void
@@ -23,14 +145,22 @@ struct TonightPopoverView: View {
     private var strongEdges: Bool { reduceTransparency || contrast == .increased }
 
     var body: some View {
+        let state = scheduler.eveningState
+        let presentation = TonightPresentation(state: state, delivery: settings.nudgeDelivery)
         ZStack {
             BeddyBackdrop()
 
             VStack(alignment: .leading, spacing: 18) {
-                panelHeader
-                nextNudgeCard
-                scheduleSummary
-                if scheduler.hasFinishedTonight {
+                panelHeader(presentation)
+                nextNudgeCard(presentation)
+                if staticCapture {
+                    scheduleSummary(at: Date(), accent: presentation.accent)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        scheduleSummary(at: context.date, accent: presentation.accent)
+                    }
+                }
+                if case .finishedTonight = state {
                     Button {
                         undoFinishTonight()
                     } label: {
@@ -41,17 +171,17 @@ struct TonightPopoverView: View {
                     .accessibilityIdentifier("popover.undoFinish")
                     .help("Resume reminders and restore any waiting menu bar badge.")
                 }
-                if scheduler.visualNudgePending {
+                if case .visualNudgeWaiting(_, let nextNudge, let mutedUntil, let isSnoozed) = state {
                     Text(
-                        settings.isMuted()
-                            ? "Reminders paused until \(settings.mutedUntil.map { LocalizedScheduleText.dayAndTime($0) } ?? "the next window")"
-                            : "Next nudge: \(scheduler.nextNudge.map { LocalizedScheduleText.dayAndTime($0) } ?? "none scheduled")"
+                        mutedUntil.map {
+                            let verb = isSnoozed ? "snoozed" : "paused"
+                            return "Reminders \(verb) until \(LocalizedScheduleText.dayAndTime($0))"
+                        }
+                            ?? "Next nudge: \(nextNudge.map { LocalizedScheduleText.dayAndTime($0) } ?? "none scheduled")"
                     )
                     .font(.callout)
                     .foregroundStyle(BeddyPalette.muted)
-                }
 
-                if scheduler.visualNudgePending {
                     Button {
                         acknowledge()
                     } label: {
@@ -77,14 +207,14 @@ struct TonightPopoverView: View {
         .accessibilityLabel("Beddy Butler Tonight panel")
     }
 
-    private var panelHeader: some View {
+    private func panelHeader(_ presentation: TonightPresentation) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("TONIGHT")
                     .font(.system(size: 12, weight: .bold))
                     .tracking(1.6)
                     .foregroundStyle(BeddyPalette.blue)
-                Text(panelTitle)
+                Text(presentation.panelTitle)
                     .font(.system(size: 21, weight: .bold))
                     .tracking(-0.4)
                     .foregroundStyle(BeddyPalette.ink)
@@ -95,17 +225,17 @@ struct TonightPopoverView: View {
 
             HStack(spacing: 6) {
                 Circle()
-                    .fill(statusColor)
+                    .fill(presentation.statusColor)
                     .frame(width: 6, height: 6)
-                    .shadow(color: reduceTransparency ? .clear : statusColor, radius: 4)
-                Text(statusTitle)
+                    .shadow(color: reduceTransparency ? .clear : presentation.statusColor, radius: 4)
+                Text(presentation.statusTitle)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(statusTextColor)
+                    .foregroundStyle(presentation.statusTextColor)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(
-                reduceTransparency ? BeddyPalette.night : statusColor.opacity(0.12),
+                reduceTransparency ? BeddyPalette.night : presentation.statusColor.opacity(0.12),
                 in: Capsule()
             )
             .overlay {
@@ -114,45 +244,44 @@ struct TonightPopoverView: View {
                         .strokeBorder(BeddyPalette.lineStrong, lineWidth: 1)
                 }
             }
-            .accessibilityLabel("Status: \(statusTitle)")
+            .accessibilityLabel("Status: \(presentation.statusTitle)")
         }
     }
 
-    private var nextNudgeCard: some View {
+    private func nextNudgeCard(_ presentation: TonightPresentation) -> some View {
         HStack(spacing: 15) {
             ZStack {
                 LinearGradient(
-                    colors: [BeddyPalette.blueBright, BeddyPalette.orbBottom],
+                    colors: presentation.orbColors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                Image(systemName: nextCardSymbol)
+                Image(systemName: presentation.symbol)
                     .font(.system(size: 25, weight: .medium))
                     .foregroundStyle(BeddyPalette.orbGlyph)
             }
             .frame(width: 52, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .shadow(color: reduceTransparency ? .clear : BeddyPalette.blue.opacity(0.27), radius: 13, y: 7)
+            .shadow(color: reduceTransparency ? .clear : presentation.accent.opacity(0.24), radius: 12, y: 6)
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(nextCardEyebrow)
+                Text(presentation.eyebrow)
                     .font(.system(size: 12, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(BeddyPalette.cardEyebrow)
-                Text(nextCardValue)
+                Text(presentation.value)
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .tracking(-0.7)
                     .foregroundStyle(BeddyPalette.ink)
-                if let date = nextCardDate {
+                if let date = presentation.date {
                     Text(LocalizedScheduleText.dayLabel(date))
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(BeddyPalette.muted)
                 }
-                let detail = nextCardDetail
-                if !detail.isEmpty {
-                    Text(detail)
+                if !presentation.detail.isEmpty {
+                    Text(presentation.detail)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(BeddyPalette.muted)
                 }
@@ -167,7 +296,7 @@ struct TonightPopoverView: View {
                     .fill(BeddyPalette.night)
             } else {
                 LinearGradient(
-                    colors: [BeddyPalette.blue.opacity(0.18), Color.white.opacity(0.04)],
+                    colors: [presentation.accent.opacity(0.17), Color.white.opacity(0.04)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -176,30 +305,70 @@ struct TonightPopoverView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .strokeBorder(strongEdges ? BeddyPalette.lineStrong : Color.white.opacity(0.10), lineWidth: 1)
+                .strokeBorder(
+                    strongEdges ? BeddyPalette.lineStrong : presentation.accent.opacity(0.20),
+                    lineWidth: 1
+                )
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var scheduleSummary: some View {
-        let presentation = schedulePresentation
+    private func scheduleSummary(at referenceDate: Date, accent: Color) -> some View {
+        let presentation = Self.schedulePresentation(
+            at: referenceDate,
+            hasFinishedTonight: scheduler.hasFinishedTonight,
+            finishedWindowEnd: settings.finishedWindowEnd,
+            schedule: settings.weeklySchedule,
+            primaryName: settings.primaryScheduleName,
+            alternateName: settings.alternateScheduleName
+        )
         let name = presentation?.name ?? settings.primaryScheduleName
         let times = presentation.map {
             (LocalizedScheduleText.time($0.window.start), LocalizedScheduleText.time($0.window.end))
         }
         let windowText = times.map { "\($0.0)  →  \($0.1)" } ?? "No active nights"
         let spokenWindow = times.map { "\($0.0) to \($0.1)" } ?? "No active nights"
+        let activeProgress: Double? = {
+            guard !scheduler.hasFinishedTonight, let window = presentation?.window, window.contains(referenceDate),
+                window.duration > 0
+            else {
+                return nil
+            }
+            return min(max(referenceDate.timeIntervalSince(window.start) / window.duration, 0.03), 1)
+        }()
 
-        return HStack(spacing: 14) {
-            Text(name)
-                .foregroundStyle(BeddyPalette.muted)
-            Spacer(minLength: 8)
-            Text(windowText)
-                .fontWeight(.semibold)
-                .foregroundStyle(BeddyPalette.scheduleTime)
-                .monospacedDigit()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                Text(name)
+                    .foregroundStyle(BeddyPalette.muted)
+                Spacer(minLength: 8)
+                Text(windowText)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(BeddyPalette.scheduleTime)
+                    .monospacedDigit()
+            }
+            .font(.system(size: 13))
+
+            if let activeProgress {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(strongEdges ? 0.18 : 0.10))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [accent, BeddyPalette.blueBright],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(8, proxy.size.width * activeProgress))
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityHidden(true)
+            }
         }
-        .font(.system(size: 13))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name), \(spokenWindow)")
     }
@@ -341,91 +510,6 @@ struct TonightPopoverView: View {
         .foregroundStyle(BeddyPalette.muted)
     }
 
-    private var panelTitle: String {
-        if !settings.hasActivatedSchedule { return "Welcome to the night shift" }
-        if scheduler.hasFinishedTonight { return "Good night." }
-        if scheduler.visualNudgePending {
-            return "A nudge is waiting"
-        }
-        if settings.isMuted() {
-            return "Rest easy for now"
-        }
-        return scheduler.nextNudge == nil ? "Evening at ease" : "Wind down gently"
-    }
-
-    private var statusTitle: String {
-        if !settings.hasActivatedSchedule { return "Awaiting setup" }
-        if scheduler.hasFinishedTonight { return "Finished" }
-        if scheduler.visualNudgePending { return "Waiting" }
-        if settings.isMuted() { return "Paused" }
-        return scheduler.nextNudge == nil ? "At ease" : "On duty"
-    }
-
-    private var statusColor: Color {
-        if !settings.hasActivatedSchedule { return BeddyPalette.faint }
-        if scheduler.hasFinishedTonight { return BeddyPalette.violet }
-        if scheduler.visualNudgePending || settings.isMuted() { return BeddyPalette.warm }
-        return scheduler.nextNudge == nil ? BeddyPalette.faint : BeddyPalette.success
-    }
-
-    /// Faint stays on the dot and capsule but is too low in contrast for the status text.
-    private var statusTextColor: Color {
-        statusColor == BeddyPalette.faint ? BeddyPalette.muted : statusColor
-    }
-
-    private var nextCardEyebrow: String {
-        if scheduler.visualNudgePending { return "NUDGE WAITING" }
-        if scheduler.hasFinishedTonight { return "NEXT REMINDER" }
-        if settings.isMuted() { return "PAUSED UNTIL" }
-        return "NEXT NUDGE"
-    }
-
-    private var nextCardDate: Date? {
-        if scheduler.visualNudgePending { return nil }
-        if scheduler.hasFinishedTonight { return scheduler.nextNudge }
-        if settings.isMuted() { return settings.mutedUntil }
-        return scheduler.nextNudge
-    }
-
-    private var nextCardValue: String {
-        if !settings.hasActivatedSchedule { return "Not started" }
-        if scheduler.visualNudgePending {
-            return scheduler.pendingVisualNudgeCount == 1
-                ? "Ready"
-                : "\(scheduler.pendingVisualNudgeCount) waiting"
-        }
-        if let date = nextCardDate { return LocalizedScheduleText.time(date) }
-        return "No plans"
-    }
-
-    private var nextCardDetail: String {
-        if !settings.hasActivatedSchedule { return "Complete setup in Preferences." }
-        if scheduler.hasFinishedTonight {
-            return scheduler.nextNudge == nil ? "No further reminders scheduled" : ""
-        }
-        if scheduler.visualNudgePending {
-            return "A persistent badge is waiting for you"
-        }
-        if settings.isMuted() {
-            return "Tonight’s reminders are taking a break"
-        }
-        switch settings.nudgeDelivery {
-        case .sound:
-            return "\(scheduler.nextPersonality.title) Butler · Sound"
-        case .visual:
-            return "Persistent visual badge"
-        case .both:
-            return "\(scheduler.nextPersonality.title) Butler · Sound + badge"
-        }
-    }
-
-    private var nextCardSymbol: String {
-        if scheduler.visualNudgePending { return "bell.badge.fill" }
-        if scheduler.hasFinishedTonight { return "moon.zzz.fill" }
-        if settings.isMuted() { return "pause.fill" }
-        return "moon.zzz.fill"
-    }
-
     private var previewButtonLabel: String {
         switch settings.nudgeDelivery {
         case .sound: "Hear sample"
@@ -460,19 +544,6 @@ struct TonightPopoverView: View {
         return settings.progressiveMode
             ? "\(settings.personality.title) to \(settings.effectiveMaximumPersonality.title)"
             : settings.personality.title
-    }
-
-    private var weeklySchedule: WeeklyBedtimeSchedule { settings.weeklySchedule }
-
-    private var schedulePresentation: (name: String, window: BedtimeWindow)? {
-        Self.schedulePresentation(
-            at: Date(),
-            hasFinishedTonight: scheduler.hasFinishedTonight,
-            finishedWindowEnd: settings.finishedWindowEnd,
-            schedule: weeklySchedule,
-            primaryName: settings.primaryScheduleName,
-            alternateName: settings.alternateScheduleName
-        )
     }
 
     static func schedulePresentation(

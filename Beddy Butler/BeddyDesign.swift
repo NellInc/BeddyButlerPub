@@ -14,6 +14,7 @@ enum BeddyPalette {
     static let warm = Color(red: 242 / 255, green: 179 / 255, blue: 117 / 255)
     static let zombie = Color(red: 166 / 255, green: 209 / 255, blue: 138 / 255)
     static let success = Color(red: 166 / 255, green: 226 / 255, blue: 190 / 255)
+    static let danger = Color(red: 244 / 255, green: 146 / 255, blue: 146 / 255)
     static let glass = Color(red: 15 / 255, green: 31 / 255, blue: 58 / 255).opacity(0.74)
     static let glassStrong = Color(red: 14 / 255, green: 29 / 255, blue: 54 / 255).opacity(0.90)
     static let line = Color.white.opacity(0.12)
@@ -123,7 +124,19 @@ struct BeddyCard<Content: View>: View {
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
-                    strongEdges ? BeddyPalette.lineStrong : BeddyPalette.line,
+                    strongEdges
+                        ? AnyShapeStyle(BeddyPalette.lineStrong)
+                        : AnyShapeStyle(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(emphasized ? 0.22 : 0.16),
+                                    BeddyPalette.line,
+                                    Color.white.opacity(0.07),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        ),
                     lineWidth: 1
                 )
         }
@@ -176,71 +189,230 @@ private struct GlassCapsuleModifier: ViewModifier {
     }
 }
 
-struct BeddyPrimaryButtonStyle: ButtonStyle {
-    let glow: Color
+private struct BeddyControlState {
+    let isEnabled: Bool
+    let isHovering: Bool
+    let isPressed: Bool
+    let reduceMotion: Bool
+    let reduceTransparency: Bool
+    let strongEdges: Bool
+
+    var hovered: Bool { isHovering && isEnabled }
+}
+
+private struct BeddyButtonChrome<Content: View>: View {
+    let isPressed: Bool
+    let pressedScale: CGFloat
+    let disabledOpacity: Double
+    @ViewBuilder let content: (BeddyControlState) -> Content
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var isHovering = false
+
+    var body: some View {
+        let state = BeddyControlState(
+            isEnabled: isEnabled,
+            isHovering: isHovering,
+            isPressed: isPressed,
+            reduceMotion: reduceMotion,
+            reduceTransparency: reduceTransparency,
+            strongEdges: reduceTransparency || contrast == .increased
+        )
+        content(state)
+            .scaleEffect(isPressed && !reduceMotion ? pressedScale : 1)
+            .opacity(isEnabled ? 1 : disabledOpacity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovering)
+            .onHover { isHovering = $0 }
+    }
+}
+
+struct BeddyPrimaryButtonStyle: ButtonStyle {
+    let glow: Color
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(BeddyPalette.nightDeep)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 9)
-            .frame(minHeight: 36)
-            .background {
-                LinearGradient(
-                    colors: [Color.white, Color(red: 216 / 255, green: 234 / 255, blue: 1)],
-                    startPoint: .top,
-                    endPoint: .bottom
+        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.98, disabledOpacity: 0.42) { state in
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(BeddyPalette.nightDeep)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 9)
+                .frame(minHeight: 36)
+                .background {
+                    LinearGradient(
+                        colors: [
+                            Color.white,
+                            state.hovered
+                                ? Color(red: 228 / 255, green: 241 / 255, blue: 1)
+                                : Color(red: 216 / 255, green: 234 / 255, blue: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.white.opacity(state.hovered ? 0.8 : 0.55), lineWidth: 1)
+                }
+                .shadow(
+                    color: state.reduceTransparency ? .clear : glow.opacity(state.hovered ? 0.34 : 0.24),
+                    radius: state.hovered ? 14 : 11,
+                    y: 6
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
-            }
-            .shadow(color: glow.opacity(0.26), radius: 12, y: 6)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.42)
+                .opacity(state.isPressed ? 0.84 : 1)
+        }
     }
 }
 
 struct BeddySecondaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorSchemeContrast) private var contrast
+    var destructive = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(BeddyPalette.ink)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .frame(minHeight: 34)
-            .background(Color.white.opacity(configuration.isPressed ? 0.11 : 0.055))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(contrast == .increased ? BeddyPalette.lineStrong : BeddyPalette.line, lineWidth: 1)
-            }
-            .opacity(isEnabled ? 1 : 0.38)
+        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.985, disabledOpacity: 0.38) { state in
+            configuration.label
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(destructive ? BeddyPalette.danger : BeddyPalette.ink)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
+                .frame(minHeight: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(backgroundColor(state))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(borderColor(state), lineWidth: 1)
+                }
+        }
+    }
+
+    private func backgroundColor(_ state: BeddyControlState) -> Color {
+        if state.reduceTransparency {
+            return state.hovered && !destructive ? BeddyPalette.nightLifted : BeddyPalette.night
+        }
+        if destructive {
+            return BeddyPalette.danger.opacity(state.isPressed ? 0.18 : (state.hovered ? 0.13 : 0.075))
+        }
+        return Color.white.opacity(state.isPressed ? 0.13 : (state.hovered ? 0.095 : 0.055))
+    }
+
+    private func borderColor(_ state: BeddyControlState) -> Color {
+        if destructive {
+            return BeddyPalette.danger.opacity(state.strongEdges ? 0.65 : (state.hovered ? 0.45 : 0.28))
+        }
+        return state.strongEdges || state.hovered ? BeddyPalette.lineStrong : BeddyPalette.line
     }
 }
 
 struct BeddySubtleButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 1, disabledOpacity: 0.42) { state in
+            configuration.label
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    Color.white.opacity(state.isPressed ? 0.11 : (state.hovered ? 0.065 : 0)),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .contentShape(Rectangle())
+                .opacity(state.isPressed ? 0.85 : 1)
+        }
+    }
+}
+
+struct BeddyWeekdayChipStyle: ButtonStyle {
+    let selected: Bool
+    var tint: Color = BeddyPalette.blue
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                Color.white.opacity(configuration.isPressed ? 0.09 : 0),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.42)
+        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.97, disabledOpacity: 0.42) { state in
+            configuration.label
+                .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? BeddyPalette.ink : BeddyPalette.muted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minWidth: 58, minHeight: 30)
+                .background {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(backgroundColor(state))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(borderColor(state), lineWidth: 1)
+                }
+        }
+    }
+
+    private func backgroundColor(_ state: BeddyControlState) -> Color {
+        if selected {
+            return state.reduceTransparency
+                ? tint.opacity(0.36)
+                : tint.opacity(state.isPressed ? 0.34 : (state.hovered ? 0.28 : 0.22))
+        }
+        return state.reduceTransparency
+            ? BeddyPalette.nightDeep
+            : Color.white.opacity(state.isPressed ? 0.10 : (state.hovered ? 0.075 : 0.04))
+    }
+
+    private func borderColor(_ state: BeddyControlState) -> Color {
+        if selected {
+            return tint.opacity(state.strongEdges ? 0.88 : (state.hovered ? 0.72 : 0.56))
+        }
+        return state.strongEdges || state.hovered ? BeddyPalette.lineStrong : BeddyPalette.line
+    }
+}
+
+enum BeddyDurationFormatter {
+    static func text(startSeconds: Int, bedSeconds: Int) -> String? {
+        guard startSeconds != bedSeconds else { return nil }
+        let spanSeconds =
+            bedSeconds > startSeconds
+            ? bedSeconds - startSeconds
+            : (AppSettings.secondsPerDay - startSeconds) + bedSeconds
+        let totalMinutes = max(spanSeconds / 60, 1)
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        switch (hours, minutes) {
+        case (0, let mins):
+            return "\(mins) min"
+        case (let hrs, 0):
+            return "\(hrs) hr"
+        case (let hrs, let mins):
+            return "\(hrs) hr \(mins) min"
+        }
+    }
+}
+
+struct BeddyDurationBadge: View {
+    let startSeconds: Int
+    let bedSeconds: Int
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+
+    var body: some View {
+        if let label = BeddyDurationFormatter.text(startSeconds: startSeconds, bedSeconds: bedSeconds) {
+            Text(label)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(BeddyPalette.scheduleTime)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    reduceTransparency ? BeddyPalette.nightDeep : Color.white.opacity(0.06),
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule()
+                        .strokeBorder(strongEdges ? BeddyPalette.lineStrong : BeddyPalette.line, lineWidth: 1)
+                }
+                .accessibilityLabel("Window duration, \(label)")
+        }
     }
 }
 

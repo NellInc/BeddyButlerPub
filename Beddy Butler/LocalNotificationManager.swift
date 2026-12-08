@@ -93,15 +93,27 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     var onOpen: (() -> Void)?
 
     private let center: any LocalNotificationCenter
+    private var snoozeMinutes: Int
     private var authorizationRequestID = UUID()
     private var authorizationRefreshID = UUID()
 
-    init(center: any LocalNotificationCenter = SystemLocalNotificationCenter()) {
+    init(
+        center: any LocalNotificationCenter = SystemLocalNotificationCenter(),
+        snoozeMinutes: Int = 30
+    ) {
         self.center = center
+        self.snoozeMinutes = snoozeMinutes
         super.init()
         center.setDelegate(self)
         registerCategory()
         refreshAuthorizationState()
+    }
+
+    func updateSnoozeMinutes(_ minutes: Int) {
+        let normalized = min(max(minutes, 1), 1440)
+        guard normalized != snoozeMinutes else { return }
+        snoozeMinutes = normalized
+        registerCategory()
     }
 
     func setEnabled(_ enabled: Bool, settings: AppSettings) {
@@ -241,7 +253,7 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
             ),
             UNNotificationAction(
                 identifier: Self.snoozeAction,
-                title: "Snooze"
+                title: "Snooze \(snoozeMinutes) min"
             ),
             UNNotificationAction(
                 identifier: Self.pauseAction,
