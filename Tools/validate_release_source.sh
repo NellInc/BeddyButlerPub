@@ -39,6 +39,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 69
 fi
 node Tools/test_website_samples.cjs
+node Tools/test_website_explainer.cjs
 node Tools/test_website_avatars.cjs
 node Tools/limb-rig-workbench/test.cjs shy
 node Tools/limb-rig-workbench/test.cjs insistent

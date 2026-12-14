@@ -8,16 +8,23 @@ if (video && overlay) {
     overlay.hidden = true;
   };
   const showOverlay = () => {
-    if (video.currentTime === 0 || video.ended) overlay.hidden = false;
+    if ((video.paused && video.currentTime === 0) || video.ended) overlay.hidden = false;
   };
 
   const failed = () => {
     hideOverlay();
     if (errorNote) errorNote.hidden = false;
   };
+  const recovered = () => {
+    if (video.error) return;
+    if (errorNote) errorNote.hidden = true;
+    showOverlay();
+  };
   video.addEventListener("error", failed);
-  if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) failed();
-  else overlay.hidden = false;
+  video.addEventListener("loadedmetadata", recovered);
+  video.addEventListener("canplay", recovered);
+  if (video.error) failed();
+  else showOverlay();
   overlay.addEventListener("click", () => {
     const keyboardFocus = overlay === document.activeElement;
     hideOverlay();

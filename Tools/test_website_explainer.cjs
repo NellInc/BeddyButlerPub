@@ -1,0 +1,310 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const EXPLAINER_SOURCE = fs.readFileSync(
+  path.join(__dirname, "../Website/assets/explainer.js"),
+  "utf8"
+);
+
+const HTMLMediaElement = {
+  NETWORK_EMPTY: 0,
+  NETWORK_IDLE: 1,
+  NETWORK_LOADING: 2,
+  NETWORK_NO_SOURCE: 3
+};
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+};
+
+function makeEmitter() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      list.push(fn);
+      listeners.set(type, list);
+    },
+    dispatch(type) {
+      for (const fn of listeners.get(type) || []) fn();
+    }
+  };
+}
+
+function createHarness(options = {}) {
+  const videoEvents = makeEmitter();
+  const overlayEvents = makeEmitter();
+  const docEvents = makeEmitter();
+  const winEvents = makeEmitter();
+
+  let activeElement = null;
+  const focusCalls = [];
+
+  const overlay = {
+    id: "explainer-overlay",
+    hidden: options.overlayHidden ?? true,
+    addEventListener: overlayEvents.addEventListener,
+    dispatch: overlayEvents.dispatch,
+    focus(opts) {
+      activeElement = overlay;
+      focusCalls.push({ target: "overlay", opts });
+    }
+  };
+
+  const errorNote = options.omitErrorNote
+    ? null
+    : {
+        id: "explainer-error",
+        hidden: options.errorHidden ?? true
+      };
+
+  const audioEvents = makeEmitter();
+  const audio = {
+    paused: true,
+    pauseCalls: 0,
+    addEventListener: audioEvents.addEventListener,
+    dispatch: audioEvents.dispatch,
+    pause() {
+      this.paused = true;
+      this.pauseCalls += 1;
+    }
+  };
+
+  const video = {
+    id: "explainer-video",
+    error: options.error ?? null,
+    networkState: options.networkState ?? HTMLMediaElement.NETWORK_NO_SOURCE,
+    paused: options.paused ?? true,
+    currentTime: options.currentTime ?? 0,
+    ended: options.ended ?? false,
+    pauseCalls: 0,
+    addEventListener: videoEvents.addEventListener,
+    dispatch: videoEvents.dispatch,
+    focus(opts) {
+      activeElement = video;
+      focusCalls.push({ target: "video", opts });
+    },
+    pause() {
+      this.paused = true;
+      this.pauseCalls += 1;
+    },
+    play() {
+      if (options.onPlay) return options.onPlay(video);
+      video.paused = false;
+      video.dispatch("play");
+      return Promise.resolve();
+    }
+  };
+
+  const elements = new Map([
+    ["explainer-video", video],
+    ["explainer-overlay", overlay],
+    ["explainer-error", errorNote]
+  ]);
+
+  const document = {
+    hidden: false,
+    get activeElement() {
+      return activeElement;
+    },
+    set activeElement(el) {
+      activeElement = el;
+    },
+    getElementById: id => elements.get(id) ?? null,
+    querySelectorAll: selector => (selector === "audio" ? [audio] : []),
+    addEventListener: docEvents.addEventListener,
+    dispatch: docEvents.dispatch
+  };
+
+  const windowObj = {
+    addEventListener: winEvents.addEventListener,
+    dispatch: winEvents.dispatch
+  };
+
+  vm.runInNewContext(EXPLAINER_SOURCE, {
+    document,
+    window: windowObj,
+    HTMLMediaElement
+  });
+
+  return { video, overlay, errorNote, audio, document, window: windowObj, focusCalls };
+}
+
+(async () => {
+  // 1. Cold Safari/WebKit load: networkState === NETWORK_NO_SOURCE before loadstart.
+  {
+    const { video, overlay, errorNote } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_NO_SOURCE
+    });
+    assert.equal(errorNote.hidden, true, "cold load must not show error on init");
+    assert.equal(overlay.hidden, false, "cold load must show play overlay on init");
+
+    video.networkState = HTMLMediaElement.NETWORK_LOADING;
+    video.dispatch("loadstart");
+    assert.equal(errorNote.hidden, true);
+    assert.equal(overlay.hidden, false);
+
+    video.networkState = HTMLMediaElement.NETWORK_IDLE;
+    video.dispatch("loadedmetadata");
+    assert.equal(errorNote.hidden, true);
+    assert.equal(overlay.hidden, false);
+
+    video.dispatch("canplay");
+    assert.equal(errorNote.hidden, true);
+    assert.equal(overlay.hidden, false);
+  }
+
+  // 2. Click-to-play before canplay fires: recovery events must not re-show overlay while playing.
+  {
+    const { video, overlay, errorNote, document, focusCalls } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_NO_SOURCE,
+      onPlay(v) {
+        // Real browser sets paused=false before loadedmetadata/canplay finish while currentTime is still 0.
+        v.paused = false;
+        return Promise.resolve();
+      }
+    });
+    assert.equal(overlay.hidden, false);
+    document.activeElement = overlay;
+    overlay.dispatch("click");
+    assert.equal(overlay.hidden, true, "overlay hides immediately on click");
+    assert.equal(video.paused, false);
+    assert.equal(video.currentTime, 0);
+    assert.equal(focusCalls.at(-1).target, "video");
+
+    video.networkState = HTMLMediaElement.NETWORK_LOADING;
+    video.dispatch("loadstart");
+    video.dispatch("loadedmetadata");
+    assert.equal(overlay.hidden, true, "loadedmetadata must not re-show overlay while playing at t=0");
+    assert.equal(errorNote.hidden, true);
+
+    video.networkState = HTMLMediaElement.NETWORK_IDLE;
+    video.dispatch("canplay");
+    assert.equal(overlay.hidden, true, "canplay must not re-show overlay while playing at t=0");
+    assert.equal(errorNote.hidden, true);
+    await settle();
+    assert.equal(overlay.hidden, true);
+  }
+
+  // 3a. Genuine load failure already present before script init.
+  {
+    const { video, overlay, errorNote } = createHarness({
+      error: { code: 4 },
+      networkState: HTMLMediaElement.NETWORK_NO_SOURCE
+    });
+    assert.equal(overlay.hidden, true, "pre-init video.error hides overlay");
+    assert.equal(errorNote.hidden, false, "pre-init video.error shows error note");
+
+    // Recovery events must ignore stale events while video.error is still set.
+    video.dispatch("loadedmetadata");
+    video.dispatch("canplay");
+    assert.equal(overlay.hidden, true);
+    assert.equal(errorNote.hidden, false);
+  }
+
+  // 3b. Async error event after healthy init, followed by recovery if error clears.
+  {
+    const { video, overlay, errorNote } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_LOADING
+    });
+    assert.equal(overlay.hidden, false);
+    assert.equal(errorNote.hidden, true);
+
+    video.error = { code: 4 };
+    video.dispatch("error");
+    assert.equal(overlay.hidden, true, "async error event hides overlay");
+    assert.equal(errorNote.hidden, false, "async error event shows error note");
+
+    // If media subsequently recovers with video.error cleared at rest, error clears and overlay returns.
+    video.error = null;
+    video.networkState = HTMLMediaElement.NETWORK_IDLE;
+    video.dispatch("canplay");
+    assert.equal(errorNote.hidden, true);
+    assert.equal(overlay.hidden, false);
+  }
+
+  // 4a. play() rejection with NETWORK_NO_SOURCE shows error and keeps overlay hidden.
+  {
+    const { overlay, errorNote } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_NO_SOURCE,
+      onPlay(v) {
+        v.paused = true;
+        v.networkState = HTMLMediaElement.NETWORK_NO_SOURCE;
+        return Promise.reject(Object.assign(new Error("No supported source"), { name: "NotSupportedError" }));
+      }
+    });
+    assert.equal(overlay.hidden, false);
+    overlay.dispatch("click");
+    await settle();
+    assert.equal(overlay.hidden, true, "NETWORK_NO_SOURCE rejection must hide overlay");
+    assert.equal(errorNote.hidden, false, "NETWORK_NO_SOURCE rejection must show error note");
+  }
+
+  // 4b. play() rejection without video.error or NETWORK_NO_SOURCE (e.g. autoplay policy) restores overlay and focus.
+  {
+    const { overlay, errorNote, document, focusCalls } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE,
+      onPlay(v) {
+        v.paused = true;
+        return Promise.reject(Object.assign(new Error("Not allowed"), { name: "NotAllowedError" }));
+      }
+    });
+    document.activeElement = overlay;
+    overlay.dispatch("click");
+    assert.equal(overlay.hidden, true);
+    await settle();
+    assert.equal(errorNote.hidden, true, "autoplay/policy rejection must not show error note");
+    assert.equal(overlay.hidden, false, "autoplay/policy rejection must restore overlay");
+    assert.equal(document.activeElement, overlay, "keyboard focus returns to restored overlay");
+    assert.equal(focusCalls.at(-1).target, "overlay");
+  }
+
+  // 5. Playback interactions: audio exclusivity, seeking, ended, and page/tab pause.
+  {
+    const { video, overlay, audio, document, window: win } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE
+    });
+    audio.paused = false;
+    overlay.dispatch("click");
+    await settle();
+    assert.equal(video.paused, false);
+    assert.equal(audio.paused, true, "playing explainer pauses playing audio samples");
+
+    audio.paused = false;
+    audio.dispatch("play");
+    assert.equal(video.paused, true, "playing audio sample pauses explainer video");
+
+    video.currentTime = 201.6;
+    video.ended = true;
+    video.dispatch("ended");
+    assert.equal(overlay.hidden, false, "ended restores replay overlay");
+
+    video.dispatch("seeking");
+    assert.equal(overlay.hidden, true, "seeking hides overlay");
+
+    video.paused = false;
+    document.hidden = true;
+    document.dispatch("visibilitychange");
+    assert.equal(video.paused, true, "hidden tab pauses video");
+
+    video.paused = false;
+    win.dispatch("pagehide");
+    assert.equal(video.paused, true, "pagehide pauses video");
+  }
+
+  console.log(
+    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, click-before-canplay guard, pre-init and async errors, play() rejection handling, and playback lifecycle."
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
