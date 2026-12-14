@@ -4,12 +4,31 @@ const overlay = document.getElementById("explainer-overlay");
 const errorNote = document.getElementById("explainer-error");
 
 if (video && overlay) {
-  const DOUBLE_CLICK_GUARD_MS = 350;
+  const CLICK_SHIELD_MS = 250;
+  const DOUBLE_CLICK_GUARD_MS = 700;
   let overlayActivatedAt = 0;
   let intentionalPause = false;
+  let shieldTimer = null;
 
   const isWithinDoubleClickGuard = () =>
     overlayActivatedAt > 0 && Date.now() - overlayActivatedAt < DOUBLE_CLICK_GUARD_MS;
+
+  const clearClickShield = () => {
+    if (shieldTimer !== null) {
+      window.clearTimeout(shieldTimer);
+      shieldTimer = null;
+    }
+    if (video.classList) video.classList.remove("explainer-click-shield");
+  };
+
+  const armClickShield = () => {
+    clearClickShield();
+    if (video.classList) video.classList.add("explainer-click-shield");
+    shieldTimer = window.setTimeout(() => {
+      shieldTimer = null;
+      if (video.classList) video.classList.remove("explainer-click-shield");
+    }, CLICK_SHIELD_MS);
+  };
 
   const hideOverlay = () => {
     overlay.hidden = true;
@@ -24,6 +43,7 @@ if (video && overlay) {
 
   const failed = () => {
     overlayActivatedAt = 0;
+    clearClickShield();
     hideOverlay();
     if (errorNote) errorNote.hidden = false;
   };
@@ -41,6 +61,7 @@ if (video && overlay) {
     const keyboardFocus = overlay === document.activeElement;
     overlayActivatedAt = Date.now();
     intentionalPause = false;
+    armClickShield();
     hideOverlay();
     if (keyboardFocus) video.focus({ preventScroll: true });
     const playPromise = video.play();
@@ -49,14 +70,15 @@ if (video && overlay) {
         if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) return failed();
         if (error && error.name === "AbortError" && isWithinDoubleClickGuard()) return;
         overlayActivatedAt = 0;
+        clearClickShield();
         showOverlay();
         if (!overlay.hidden && keyboardFocus && document.activeElement === video) overlay.focus({ preventScroll: true });
       });
     }
   });
 
-  // Guard against a rapid double-click on the overlay leaking its second click onto
-  // newly revealed native video controls and immediately pausing at t ~= 0.01-0.05s.
+  // Belt-and-suspenders guard in case a trailing click still reaches native video controls
+  // (e.g., Blink's ~300ms double-click-to-fullscreen disambiguation pausing around ~360ms).
   video.addEventListener("click", event => {
     if (isWithinDoubleClickGuard() && event && typeof event.preventDefault === "function") {
       event.preventDefault();
@@ -74,6 +96,7 @@ if (video && overlay) {
       if (resumePromise && typeof resumePromise.catch === "function") {
         resumePromise.catch(() => {
           if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) return failed();
+          clearClickShield();
           showOverlay();
         });
       }
@@ -93,11 +116,13 @@ if (video && overlay) {
 
   video.addEventListener("ended", () => {
     overlayActivatedAt = 0;
+    clearClickShield();
     showOverlay();
   });
 
   const pauseVideo = () => {
     overlayActivatedAt = 0;
+    clearClickShield();
     if (!video.paused) {
       intentionalPause = true;
       video.pause();

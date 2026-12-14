@@ -42,7 +42,10 @@ function createHarness(options = {}) {
 
   let activeElement = null;
   let now = options.startTime ?? 1000;
+  let nextTimerId = 1;
+  const timers = new Map();
   const focusCalls = [];
+  const videoClasses = new Set();
 
   const overlay = {
     id: "explainer-overlay",
@@ -83,6 +86,11 @@ function createHarness(options = {}) {
     currentTime: options.currentTime ?? 0,
     ended: options.ended ?? false,
     pauseCalls: 0,
+    classList: {
+      add: name => videoClasses.add(name),
+      remove: name => videoClasses.delete(name),
+      contains: name => videoClasses.has(name)
+    },
     addEventListener: videoEvents.addEventListener,
     dispatch: videoEvents.dispatch,
     focus(opts) {
@@ -124,7 +132,15 @@ function createHarness(options = {}) {
 
   const windowObj = {
     addEventListener: winEvents.addEventListener,
-    dispatch: winEvents.dispatch
+    dispatch: winEvents.dispatch,
+    setTimeout(fn, delay) {
+      const id = nextTimerId++;
+      timers.set(id, { fn, runAt: now + delay });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    }
   };
 
   vm.runInNewContext(EXPLAINER_SOURCE, {
@@ -142,8 +158,15 @@ function createHarness(options = {}) {
     document,
     window: windowObj,
     focusCalls,
+    pendingTimers: () => timers.size,
     advanceTime(ms) {
       now += ms;
+      for (const [id, timer] of [...timers.entries()]) {
+        if (timer.runAt <= now) {
+          timers.delete(id);
+          timer.fn();
+        }
+      }
     }
   };
 }
@@ -353,10 +376,10 @@ function createHarness(options = {}) {
     assert.equal(video.paused, true, "pagehide pauses video");
   }
 
-  // 6a. Rapid physical double-click on overlay: prevents and recovers from shadow-DOM pause within guard window.
+  // 6a. Rapid physical double-click on overlay: arms 250ms CSS click shield and recovers from delayed Blink shadow-DOM pause (360ms).
   {
     let playCount = 0;
-    const { video, overlay, errorNote, advanceTime } = createHarness({
+    const { video, overlay, errorNote, advanceTime, pendingTimers } = createHarness({
       error: null,
       networkState: HTMLMediaElement.NETWORK_IDLE,
       onPlay(v) {
@@ -366,13 +389,17 @@ function createHarness(options = {}) {
         return Promise.resolve();
       }
     });
+    assert.equal(video.classList.contains("explainer-click-shield"), false, "no click shield before activation");
     overlay.dispatch("click");
     assert.equal(playCount, 1);
     assert.equal(video.paused, false);
     assert.equal(overlay.hidden, true);
     assert.equal(video.controls, true);
+    assert.equal(video.classList.contains("explainer-click-shield"), true, "250ms click shield armed immediately on overlay click");
+    assert.equal(pendingTimers(), 1);
 
     advanceTime(35);
+    assert.equal(video.classList.contains("explainer-click-shield"), true, "click shield remains active during double-click interval");
     const clickEvent = {
       defaultPrevented: false,
       preventDefault() {
@@ -382,25 +409,55 @@ function createHarness(options = {}) {
     video.dispatch("click", clickEvent);
     assert.equal(clickEvent.defaultPrevented, true, "second click within guard window calls preventDefault");
 
-    // Simulate browser shadow-DOM controls still pausing at t=0.03s despite preventDefault.
-    video.currentTime = 0.03;
+    advanceTime(215); // total 250ms
+    assert.equal(video.classList.contains("explainer-click-shield"), false, "click shield clears after 250ms");
+    assert.equal(pendingTimers(), 0);
+
+    // Simulate Blink shadow-DOM delayed double-click-to-fullscreen disambiguation firing pause at 360ms (t=0.22s).
+    advanceTime(110); // total 360ms
+    video.currentTime = 0.22;
     video.paused = true;
     video.dispatch("pause");
     await settle();
-    assert.equal(playCount, 2, "unintended shadow-DOM double-click pause resumes playback");
-    assert.equal(video.paused, false, "video remains playing after rapid double-click");
+    assert.equal(playCount, 2, "delayed 360ms Blink shadow-DOM pause is absorbed and resumed");
+    assert.equal(video.paused, false, "video remains playing after delayed Blink double-click pause");
     assert.equal(overlay.hidden, true);
     assert.equal(video.controls, true);
     assert.equal(errorNote.hidden, true);
 
-    // Subsequent intentional pause after guard window stays paused.
-    advanceTime(400);
+    // Subsequent intentional pause after 700ms guard window stays paused.
+    advanceTime(400); // total 760ms
     video.currentTime = 1.5;
     video.paused = true;
     video.dispatch("pause");
     await settle();
-    assert.equal(playCount, 2, "pause after guard window is respected");
+    assert.equal(playCount, 2, "pause after 700ms guard window is respected");
     assert.equal(video.paused, true);
+  }
+
+  // 6a-2. Click shield clears immediately on failed() and ended before the 250ms timer expires.
+  {
+    const { video, overlay, pendingTimers } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE
+    });
+    overlay.dispatch("click");
+    assert.equal(video.classList.contains("explainer-click-shield"), true);
+    assert.equal(pendingTimers(), 1);
+    video.ended = true;
+    video.dispatch("ended");
+    assert.equal(video.classList.contains("explainer-click-shield"), false, "ended clears click shield immediately");
+    assert.equal(pendingTimers(), 0, "ended clears shield timer");
+
+    video.ended = false;
+    video.currentTime = 0;
+    overlay.dispatch("click");
+    assert.equal(video.classList.contains("explainer-click-shield"), true);
+    assert.equal(pendingTimers(), 1);
+    video.error = { code: 4 };
+    video.dispatch("error");
+    assert.equal(video.classList.contains("explainer-click-shield"), false, "failed() clears click shield immediately");
+    assert.equal(pendingTimers(), 0, "failed() clears shield timer");
   }
 
   // 6b. Rapid double-click while initial play() promise is still pending (AbortError).
@@ -445,15 +502,17 @@ function createHarness(options = {}) {
       networkState: HTMLMediaElement.NETWORK_IDLE
     });
 
-    // Audio sample exclusivity at +50ms.
+    // Audio sample exclusivity at +50ms (and verify click shield also clears).
     video.paused = true;
     video.currentTime = 0;
     document.getElementById("explainer-overlay").dispatch("click");
+    assert.equal(video.classList.contains("explainer-click-shield"), true);
     advanceTime(50);
     audio.paused = false;
     audio.dispatch("play");
     await settle();
     assert.equal(video.paused, true, "audio sample play immediately pauses video within guard window");
+    assert.equal(video.classList.contains("explainer-click-shield"), false, "audio sample pause clears click shield");
 
     // visibilitychange hidden at +50ms.
     video.currentTime = 0;
@@ -463,6 +522,7 @@ function createHarness(options = {}) {
     document.dispatch("visibilitychange");
     await settle();
     assert.equal(video.paused, true, "visibilitychange hidden immediately pauses video within guard window");
+    assert.equal(video.classList.contains("explainer-click-shield"), false);
     document.hidden = false;
 
     // pagehide at +50ms.
@@ -472,6 +532,7 @@ function createHarness(options = {}) {
     win.dispatch("pagehide");
     await settle();
     assert.equal(video.paused, true, "pagehide immediately pauses video within guard window");
+    assert.equal(video.classList.contains("explainer-click-shield"), false);
   }
 
   console.log(

@@ -470,6 +470,7 @@ footer > p { text-align:right; }
 .explainer-head h2 { margin: 0; font-size: clamp(36px, 4.1vw, 56px); line-height: 1.08; letter-spacing: -.03em; }
 .explainer-frame { position: relative; max-width: 1040px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); overflow: hidden; background: #040b18; box-shadow: 0 34px 90px rgba(0, 0, 0, .52), 0 0 0 1px rgba(128, 198, 255, .08); }
 .explainer-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #040b18; }
+.explainer-frame video.explainer-click-shield { pointer-events: none; }
 .explainer-overlay { position: absolute; inset: 0; display: grid; place-items: center; gap: 10px; align-content: center; border: 0; padding: 0; background: radial-gradient(circle at 50% 44%, rgba(6, 17, 38, .18), rgba(3, 9, 22, .52)); color: var(--ink); cursor: pointer; transition: background .2s ease; }
 .explainer-frame video:focus-visible, .explainer-overlay:focus-visible { outline-offset:-5px; border-radius:inherit; }
 .explainer-overlay[hidden] { display: none; }
