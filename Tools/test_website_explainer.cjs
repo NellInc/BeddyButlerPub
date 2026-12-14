@@ -75,6 +75,7 @@ function createHarness(options = {}) {
 
   const video = {
     id: "explainer-video",
+    controls: options.controls ?? true,
     error: options.error ?? null,
     networkState: options.networkState ?? HTMLMediaElement.NETWORK_NO_SOURCE,
     paused: options.paused ?? true,
@@ -142,23 +143,27 @@ function createHarness(options = {}) {
     });
     assert.equal(errorNote.hidden, true, "cold load must not show error on init");
     assert.equal(overlay.hidden, false, "cold load must show play overlay on init");
+    assert.equal(video.controls, false, "native controls hidden while overlay is shown on startup");
 
     video.networkState = HTMLMediaElement.NETWORK_LOADING;
     video.dispatch("loadstart");
     assert.equal(errorNote.hidden, true);
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
 
     video.networkState = HTMLMediaElement.NETWORK_IDLE;
     video.dispatch("loadedmetadata");
     assert.equal(errorNote.hidden, true);
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false, "native controls remain hidden on loadedmetadata at rest");
 
     video.dispatch("canplay");
     assert.equal(errorNote.hidden, true);
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false, "native controls remain hidden on canplay at rest");
   }
 
-  // 2. Click-to-play before canplay fires: recovery events must not re-show overlay while playing.
+  // 2. Click-to-play before canplay fires: recovery events must not re-show overlay or hide controls while playing.
   {
     const { video, overlay, errorNote, document, focusCalls } = createHarness({
       error: null,
@@ -170,9 +175,11 @@ function createHarness(options = {}) {
       }
     });
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
     document.activeElement = overlay;
     overlay.dispatch("click");
     assert.equal(overlay.hidden, true, "overlay hides immediately on click");
+    assert.equal(video.controls, true, "native controls turn on when overlay hides on click");
     assert.equal(video.paused, false);
     assert.equal(video.currentTime, 0);
     assert.equal(focusCalls.at(-1).target, "video");
@@ -181,14 +188,17 @@ function createHarness(options = {}) {
     video.dispatch("loadstart");
     video.dispatch("loadedmetadata");
     assert.equal(overlay.hidden, true, "loadedmetadata must not re-show overlay while playing at t=0");
+    assert.equal(video.controls, true, "loadedmetadata must keep native controls on while playing at t=0");
     assert.equal(errorNote.hidden, true);
 
     video.networkState = HTMLMediaElement.NETWORK_IDLE;
     video.dispatch("canplay");
     assert.equal(overlay.hidden, true, "canplay must not re-show overlay while playing at t=0");
+    assert.equal(video.controls, true, "canplay must keep native controls on while playing at t=0");
     assert.equal(errorNote.hidden, true);
     await settle();
     assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
   }
 
   // 3a. Genuine load failure already present before script init.
@@ -198,12 +208,14 @@ function createHarness(options = {}) {
       networkState: HTMLMediaElement.NETWORK_NO_SOURCE
     });
     assert.equal(overlay.hidden, true, "pre-init video.error hides overlay");
+    assert.equal(video.controls, true, "pre-init video.error keeps native controls enabled");
     assert.equal(errorNote.hidden, false, "pre-init video.error shows error note");
 
     // Recovery events must ignore stale events while video.error is still set.
     video.dispatch("loadedmetadata");
     video.dispatch("canplay");
     assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
     assert.equal(errorNote.hidden, false);
   }
 
@@ -214,11 +226,13 @@ function createHarness(options = {}) {
       networkState: HTMLMediaElement.NETWORK_LOADING
     });
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
     assert.equal(errorNote.hidden, true);
 
     video.error = { code: 4 };
     video.dispatch("error");
     assert.equal(overlay.hidden, true, "async error event hides overlay");
+    assert.equal(video.controls, true, "async error event re-enables native controls");
     assert.equal(errorNote.hidden, false, "async error event shows error note");
 
     // If media subsequently recovers with video.error cleared at rest, error clears and overlay returns.
@@ -227,11 +241,12 @@ function createHarness(options = {}) {
     video.dispatch("canplay");
     assert.equal(errorNote.hidden, true);
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false, "recovery back to rest overlay hides native controls");
   }
 
-  // 4a. play() rejection with NETWORK_NO_SOURCE shows error and keeps overlay hidden.
+  // 4a. play() rejection with NETWORK_NO_SOURCE shows error, hides overlay, and keeps controls on.
   {
-    const { overlay, errorNote } = createHarness({
+    const { video, overlay, errorNote } = createHarness({
       error: null,
       networkState: HTMLMediaElement.NETWORK_NO_SOURCE,
       onPlay(v) {
@@ -241,15 +256,17 @@ function createHarness(options = {}) {
       }
     });
     assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
     overlay.dispatch("click");
     await settle();
     assert.equal(overlay.hidden, true, "NETWORK_NO_SOURCE rejection must hide overlay");
+    assert.equal(video.controls, true, "NETWORK_NO_SOURCE rejection must keep native controls on");
     assert.equal(errorNote.hidden, false, "NETWORK_NO_SOURCE rejection must show error note");
   }
 
-  // 4b. play() rejection without video.error or NETWORK_NO_SOURCE (e.g. autoplay policy) restores overlay and focus.
+  // 4b. play() rejection without video.error or NETWORK_NO_SOURCE (e.g. autoplay policy) restores overlay, hides controls, and restores focus.
   {
-    const { overlay, errorNote, document, focusCalls } = createHarness({
+    const { video, overlay, errorNote, document, focusCalls } = createHarness({
       error: null,
       networkState: HTMLMediaElement.NETWORK_IDLE,
       onPlay(v) {
@@ -260,38 +277,59 @@ function createHarness(options = {}) {
     document.activeElement = overlay;
     overlay.dispatch("click");
     assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
     await settle();
     assert.equal(errorNote.hidden, true, "autoplay/policy rejection must not show error note");
     assert.equal(overlay.hidden, false, "autoplay/policy rejection must restore overlay");
+    assert.equal(video.controls, false, "autoplay/policy rejection must hide native controls again");
     assert.equal(document.activeElement, overlay, "keyboard focus returns to restored overlay");
     assert.equal(focusCalls.at(-1).target, "overlay");
   }
 
-  // 5. Playback interactions: audio exclusivity, seeking, ended, and page/tab pause.
+  // 5. Playback interactions: play event, audio exclusivity, ended, seeking, and page/tab pause.
   {
     const { video, overlay, audio, document, window: win } = createHarness({
       error: null,
       networkState: HTMLMediaElement.NETWORK_IDLE
     });
+    assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
+
     audio.paused = false;
     overlay.dispatch("click");
     await settle();
     assert.equal(video.paused, false);
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true, "native controls enabled during playback");
     assert.equal(audio.paused, true, "playing explainer pauses playing audio samples");
 
     audio.paused = false;
     audio.dispatch("play");
     assert.equal(video.paused, true, "playing audio sample pauses explainer video");
+    assert.equal(video.controls, true, "native controls remain enabled when paused mid-video");
 
     video.currentTime = 201.6;
     video.ended = true;
     video.dispatch("ended");
     assert.equal(overlay.hidden, false, "ended restores replay overlay");
+    assert.equal(video.controls, false, "ended hides native controls behind replay overlay");
 
     video.dispatch("seeking");
     assert.equal(overlay.hidden, true, "seeking hides overlay");
+    assert.equal(video.controls, true, "seeking re-enables native controls");
 
+    // Direct native play event from rest also hides overlay and enables native controls.
+    video.currentTime = 0;
+    video.ended = false;
+    video.paused = true;
+    video.dispatch("canplay");
+    assert.equal(overlay.hidden, false);
+    assert.equal(video.controls, false);
     video.paused = false;
+    video.dispatch("play");
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true, "play event enables native controls");
+
     document.hidden = true;
     document.dispatch("visibilitychange");
     assert.equal(video.paused, true, "hidden tab pauses video");
@@ -302,7 +340,7 @@ function createHarness(options = {}) {
   }
 
   console.log(
-    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, click-before-canplay guard, pre-init and async errors, play() rejection handling, and playback lifecycle."
+    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, native controls toggling, click-before-canplay guard, pre-init and async errors, play() rejection handling, and playback lifecycle."
   );
 })().catch(error => {
   console.error(error);

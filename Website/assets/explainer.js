@@ -6,9 +6,13 @@ const errorNote = document.getElementById("explainer-error");
 if (video && overlay) {
   const hideOverlay = () => {
     overlay.hidden = true;
+    video.controls = true;
   };
   const showOverlay = () => {
-    if ((video.paused && video.currentTime === 0) || video.ended) overlay.hidden = false;
+    if ((video.paused && video.currentTime === 0) || video.ended) {
+      overlay.hidden = false;
+      video.controls = false;
+    }
   };
 
   const failed = () => {
