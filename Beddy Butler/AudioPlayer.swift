@@ -128,6 +128,7 @@ enum AudioPlayerError: LocalizedError {
 
 @MainActor
 protocol AudioPlaying: AnyObject {
+    var playingPersonality: ButlerPersonality? { get }
     @discardableResult
     func play(_ personality: ButlerPersonality, volume: Double) throws -> URL
     /// Smoothly updates the volume of any clip that is still playing.
@@ -137,6 +138,7 @@ protocol AudioPlaying: AnyObject {
 }
 
 extension AudioPlaying {
+    var playingPersonality: ButlerPersonality? { nil }
     func updateVolume(_ volume: Double) {}
 }
 
@@ -149,6 +151,11 @@ final class AudioPlayer: AudioPlaying {
     private let library: AudioLibrary
     private var cachedClips: [ButlerPersonality: [URL]] = [:]
     private var player: AVAudioPlayer?
+    private var selectedVoice: ButlerPersonality?
+    var playingPersonality: ButlerPersonality? {
+        player?.isPlaying == true ? selectedVoice : nil
+    }
+
     private var clipSelector = AudioClipSelector()
     private static let fadeOutDuration: TimeInterval = 0.2
 
@@ -179,6 +186,7 @@ final class AudioPlayer: AudioPlaying {
             }
             let previous = player
             player = nextPlayer
+            selectedVoice = personality
             if let previous, previous.isPlaying {
                 fadeOutAndStop(previous)
             }

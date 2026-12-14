@@ -273,16 +273,37 @@ func runningCandidateProcessIDs(for executable: URL) -> [pid_t] {
     }
 }
 
-func terminate(_ process: Process) {
+// Launch Services can omit launchDate for an unsigned accessory app.
+func childIdentity(_ child: Process) throws -> Data {
+    let ps = Process()
+    let output = Pipe()
+    ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+    ps.arguments = ["-p", String(child.processIdentifier), "-o", "uid=,pid=,lstart=,command="]
+    ps.standardOutput = output
+    try ps.run()
+    let identity = output.fileHandleForReading.readDataToEndOfFile()
+    ps.waitUntilExit()
+    guard ps.terminationStatus == 0, !identity.isEmpty else {
+        throw CaptureError(message: "Could not identify capture child.")
+    }
+    return identity
+}
+
+func closeCapture(_ process: Process, identity: Data?) throws {
     guard process.isRunning else { return }
-    process.terminate()
-    let deadline = Date().addingTimeInterval(3)
+    guard let identity, let application = NSRunningApplication(processIdentifier: process.processIdentifier),
+        let path = application.executableURL?.path,
+        let file = try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? NSNumber,
+        let expected = try FileManager.default.attributesOfItem(atPath: executable.path)[.systemFileNumber]
+            as? NSNumber,
+        file == expected, try childIdentity(process) == identity,
+        process.isRunning, application.terminate()
+    else { throw CaptureError(message: "Could not confirm and close the isolated capture app.") }
+    let deadline = Date().addingTimeInterval(8)
     while process.isRunning, Date() < deadline {
-        Thread.sleep(forTimeInterval: 0.05)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     }
-    if process.isRunning {
-        kill(process.processIdentifier, SIGKILL)
-    }
+    guard !process.isRunning else { throw CaptureError(message: "Capture app has not exited.") }
     process.waitUntilExit()
 }
 
@@ -407,10 +428,14 @@ do {
         process.standardOutput = log
         process.standardError = log
 
+        var identity: Data?
+        var closing = false
         do {
             try process.run()
+            identity = try childIdentity(process)
             let images = try waitForCapture(at: stateDirectory, process: process)
-            terminate(process)
+            closing = true
+            try closeCapture(process, identity: identity)
             let processOutput = log.fileHandleForReading.readDataToEndOfFile()
             if let text = String(data: processOutput, encoding: .utf8), !text.isEmpty {
                 try text.write(
@@ -441,7 +466,12 @@ do {
             ])
             print("Captured \(state.name)")
         } catch {
-            terminate(process)
+            if !closing { try closeCapture(process, identity: identity) }
+            guard !process.isRunning else {
+                throw CaptureError(
+                    message:
+                        "\(error.localizedDescription) Preserved PID \(process.processIdentifier) and \(suiteName).")
+            }
             let processOutput = log.fileHandleForReading.readDataToEndOfFile()
             if let text = String(data: processOutput, encoding: .utf8), !text.isEmpty {
                 fputs(text, stderr)

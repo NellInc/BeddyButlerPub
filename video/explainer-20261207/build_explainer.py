@@ -41,6 +41,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--stills-only", action="store_true")
+    ap.add_argument("--skip-stills", action="store_true")
+    ap.add_argument("--encoder", choices=("libx264", "videotoolbox"), default="libx264")
+    ap.add_argument("--preset", default="fast")
+    ap.add_argument("--bin", default="")
     ap.add_argument("--scratch", default=SCRATCH_DEFAULT)
     ap.add_argument("--out-mp4", default="")
     ap.add_argument("--out-poster", default="")
@@ -64,45 +68,47 @@ def main() -> None:
     poster_png = scratch / "poster.png"
 
     tmpdir = pathlib.Path(tempfile.mkdtemp(prefix="beddy-explainer-"))
-    bin_path = tmpdir / "render_explainer"
+    bin_path = pathlib.Path(args.bin) if args.bin else (tmpdir / "render_explainer")
     try:
-        print("Compiling render_explainer.swift (-O)...", file=sys.stderr, flush=True)
-        subprocess.run(["swiftc", "-O", str(swift_src), "-o", str(bin_path)], check=True)
+        if not args.bin:
+            print("Compiling render_explainer.swift (-O)...", file=sys.stderr, flush=True)
+            subprocess.run(["swiftc", "-O", str(swift_src), "-o", str(bin_path)], check=True)
 
-        print(f"Rendering stills & poster PNG into {stills_dir}...", file=sys.stderr, flush=True)
-        subprocess.run(
-            [
-                str(bin_path),
-                "--stills",
-                "--repo", str(repo),
-                "--scratch", str(scratch),
-                "--out", str(stills_dir),
-                "--poster", str(poster_png),
-            ],
-            check=True,
-        )
+        if not args.skip_stills:
+            print(f"Rendering stills & poster PNG into {stills_dir}...", file=sys.stderr, flush=True)
+            subprocess.run(
+                [
+                    str(bin_path),
+                    "--stills",
+                    "--repo", str(repo),
+                    "--scratch", str(scratch),
+                    "--out", str(stills_dir),
+                    "--poster", str(poster_png),
+                ],
+                check=True,
+            )
 
-        # Convert hero poster PNG to crisp 1920x1080 WebP using cwebp
-        subprocess.run(
-            [
-                "/opt/homebrew/bin/cwebp", "-quiet", "-q", "88", "-m", "6",
-                str(poster_png), "-o", str(out_poster_webp),
-            ],
-            check=True,
-        )
-        print(
-            f"Wrote poster: {out_poster_webp} ({out_poster_webp.stat().st_size / 1024:.1f} KB)",
-            file=sys.stderr,
-            flush=True,
-        )
+            # Convert hero poster PNG to crisp 1920x1080 WebP using cwebp
+            subprocess.run(
+                [
+                    "/opt/homebrew/bin/cwebp", "-quiet", "-q", "88", "-m", "6",
+                    str(poster_png), "-o", str(out_poster_webp),
+                ],
+                check=True,
+            )
+            print(
+                f"Wrote poster: {out_poster_webp} ({out_poster_webp.stat().st_size / 1024:.1f} KB)",
+                file=sys.stderr,
+                flush=True,
+            )
 
         if args.stills_only:
             return
 
-        workers = max(1, min(6, args.workers))
+        workers = max(1, min(8, args.workers))
         print(
             f"Launching {workers} isolated single-threaded renderer processes "
-            f"({total_frames} frames / {duration_s:.3f}s) -> {out_mp4}",
+            f"({total_frames} frames / {duration_s:.3f}s, encoder={args.encoder}, preset={args.preset}) -> {out_mp4}",
             file=sys.stderr,
             flush=True,
         )
@@ -116,28 +122,35 @@ def main() -> None:
                     "--scratch", str(scratch),
                 ],
                 stdout=subprocess.PIPE,
-                bufsize=FRAME_BYTES * 2,
+                bufsize=0,
             )
             for k in range(workers)
         ]
 
+        tmp_vid = scratch / f"build-vid-{os.getpid()}.mp4"
         tmp_mp4 = scratch / f"build-tmp-{os.getpid()}.mp4"
+        if args.encoder == "videotoolbox":
+            video_args = [
+                "-c:v", "h264_videotoolbox", "-b:v", "1100k", "-maxrate", "3400k", "-bufsize", "6800k",
+                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "nv12", "-g", "150",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+            ]
+        else:
+            video_args = [
+                "-c:v", "libx264", "-preset", args.preset, "-crf", "18", "-maxrate", "3400k", "-bufsize", "6800k",
+                "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", "150",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+            ]
+        # Stage 1: video-only raw pipe encode with unbuffered pipes avoids ffmpeg multi-input
+        # demuxer interleaving backpressure on high-load hosts.
         ff_cmd = [
             FFMPEG, "-hide_banner", "-v", "error", "-y",
             "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", "30", "-i", "-",
-            "-i", str(mix_wav),
-            "-i", str(vtt_src),
-            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-maxrate", "3400k", "-bufsize", "6800k",
-            "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", "150",
-            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-            "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English",
-            "-metadata", "title=Beddy Butler: Your Gracious Last Call for the Evening",
-            "-t", f"{duration_s:.3f}", "-movflags", "+faststart",
-            str(tmp_mp4),
+            *video_args,
+            "-an", "-sn",
+            str(tmp_vid),
         ]
-        ff = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE, bufsize=FRAME_BYTES * 2)
+        ff = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE, bufsize=0)
 
         try:
             for f in range(total_frames):
@@ -153,13 +166,32 @@ def main() -> None:
 
         rc_ff = ff.wait()
         if rc_ff != 0:
-            tmp_mp4.unlink(missing_ok=True)
-            raise RuntimeError(f"ffmpeg exited with code {rc_ff}")
+            tmp_vid.unlink(missing_ok=True)
+            raise RuntimeError(f"ffmpeg video encode exited with code {rc_ff}")
         for k, sp in enumerate(shards):
             rc = sp.wait()
             if rc != 0:
-                tmp_mp4.unlink(missing_ok=True)
+                tmp_vid.unlink(missing_ok=True)
                 raise RuntimeError(f"Shard {k} exited with code {rc}")
+
+        # Stage 2: lossless stream-copy mux with AAC audio, mov_text captions, and +faststart.
+        mux_cmd = [
+            FFMPEG, "-hide_banner", "-v", "error", "-y",
+            "-i", str(tmp_vid),
+            "-i", str(mix_wav),
+            "-i", str(vtt_src),
+            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English",
+            "-metadata", "title=Beddy Butler: Your Gracious Last Call for the Evening",
+            "-t", f"{duration_s:.3f}", "-movflags", "+faststart",
+            str(tmp_mp4),
+        ]
+        try:
+            subprocess.run(mux_cmd, check=True)
+        finally:
+            tmp_vid.unlink(missing_ok=True)
 
         os.replace(tmp_mp4, out_mp4)
         size_mb = out_mp4.stat().st_size / 1e6

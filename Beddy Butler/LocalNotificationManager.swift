@@ -93,20 +93,24 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     var onOpen: (() -> Void)?
 
     private let center: any LocalNotificationCenter
+    private weak var settings: AppSettings?
     private var snoozeMinutes: Int
     private var authorizationRequestID = UUID()
     private var authorizationRefreshID = UUID()
+    private var deliveryID = UUID()
 
     init(
         center: any LocalNotificationCenter = SystemLocalNotificationCenter(),
-        snoozeMinutes: Int = 30
+        snoozeMinutes: Int = 30,
+        settings: AppSettings? = nil
     ) {
         self.center = center
         self.snoozeMinutes = snoozeMinutes
+        self.settings = settings
         super.init()
         center.setDelegate(self)
         registerCategory()
-        refreshAuthorizationState()
+        refreshAuthorizationState(settings: settings)
     }
 
     func updateSnoozeMinutes(_ minutes: Int) {
@@ -131,6 +135,8 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
             Task { @MainActor in
                 guard let self, let settings else { return }
                 guard self.authorizationRequestID == requestID else { return }
+                // Reactivation can start a status read while the permission prompt is open.
+                self.authorizationRefreshID = UUID()
                 if let error {
                     self.lastError = error.localizedDescription
                     settings.updateNotificationAlertsEnabled(false)
@@ -167,6 +173,8 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     }
 
     func deliverVisualNudge(count: Int, personality: ButlerPersonality?) {
+        deliveryID = UUID()
+        let requestID = deliveryID
         let content = UNMutableNotificationContent()
         content.title = "Bedtime nudge"
         if count > 1 {
@@ -187,15 +195,16 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
                 trigger: nil
             ),
             withCompletionHandler: { [weak self] error in
-                guard let error else { return }
                 Task { @MainActor in
-                    self?.lastError = error.localizedDescription
+                    guard let self, self.deliveryID == requestID else { return }
+                    self.lastError = error?.localizedDescription
                 }
             }
         )
     }
 
     func clearVisualNudges() {
+        deliveryID = UUID()
         center.removePendingNotificationRequests(withIdentifiers: [Self.notificationIdentifier])
         center.removeDeliveredNotifications(withIdentifiers: [Self.notificationIdentifier])
     }
@@ -223,9 +232,28 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
         didReceive response: UNNotificationResponse
     ) async {
         let actionIdentifier = response.actionIdentifier
+        let deliveredAt = response.notification.date
         await MainActor.run { [weak self] in
-            self?.handleNotificationAction(actionIdentifier)
+            self?.handleNotificationResponse(actionIdentifier, deliveredAt: deliveredAt)
         }
+    }
+
+    func handleNotificationResponse(
+        _ actionIdentifier: String,
+        deliveredAt: Date,
+        now: Date = Date(),
+        calendar: Calendar = .autoupdatingCurrent
+    ) {
+        // Alerts can outlive their window. Pause from an old alert must never mute the next night.
+        if actionIdentifier == Self.pauseAction || actionIdentifier == Self.snoozeAction {
+            guard let settings, settings.hasActivatedSchedule, deliveredAt <= now,
+                let window = ScheduleCalculator(calendar: calendar).window(
+                    containingOrAfter: now, schedule: settings.weeklySchedule
+                ),
+                window.contains(now), window.contains(deliveredAt)
+            else { return }
+        }
+        handleNotificationAction(actionIdentifier)
     }
 
     func handleNotificationAction(_ actionIdentifier: String) {

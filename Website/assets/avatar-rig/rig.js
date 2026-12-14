@@ -71,9 +71,18 @@ function characterWeights(p){
  const result=joints.map(()=>0);
  if(inside(p,config.headBox)){result[headIndex]=1;return result}
  if(p[1]>config.legTop){
-  const k=p[0]<config.legSplit?0:1,i=legStart+k*3,leg=legs[k];
-  const pelvis=Math.max(0,1-(p[1]-config.legTop)/60),ankle=Math.max(0,Math.min(1,(p[1]-leg.ankle[1]+25)/45)),shin=Math.max(0,Math.min(1,(p[1]-leg.knee[1]+40)/80));
-  result[0]=pelvis;result[i]=(1-pelvis)*(1-ankle)*(1-shin);result[i+1]=(1-pelvis)*(1-ankle)*shin;result[i+2]=(1-pelvis)*ankle;return result;
+  // Zombie's knees can converge by more than one grid cell. Crossfade
+  // the leg influences through the trousers and narrow to the shoe gap.
+  const band = avatar==='zombie' ? Math.max(26, Math.min(130, (1220-p[1])*.8)) : 0;
+  const right = band ? Math.max(0,Math.min(1,.5+(p[0]-config.legSplit)/band)) : Number(p[0]>=config.legSplit);
+  const pelvis = Math.max(0,1-(p[1]-config.legTop)/60);
+  result[0]=pelvis;
+  for(let k=0;k<2;k++){
+   const i=legStart+k*3,leg=legs[k],weight=(1-pelvis)*(k===0?1-right:right);
+   const ankle=Math.max(0,Math.min(1,(p[1]-leg.ankle[1]+25)/45)),shin=Math.max(0,Math.min(1,(p[1]-leg.knee[1]+40)/80));
+   result[i]=weight*(1-ankle)*(1-shin);result[i+1]=weight*(1-ankle)*shin;result[i+2]=weight*ankle;
+  }
+  return result;
  }
  const ws=segments.map(([a,b],i)=>{
   if(i>=legStart||i===headIndex)return 0;
@@ -205,9 +214,9 @@ function skinIntoFlat(ms){
   warpedFlat[vIndex*2]=x;warpedFlat[vIndex*2+1]=y;
  }
 }
-function render(){const phase=phaseValue,amount=Number(controls.amount.value),ms=pose(phase,amount);
+function render(delta=0){const phase=phaseValue,amount=Number(controls.amount.value),ms=pose(phase,amount);
  skinIntoFlat(ms);
- if(gpu&&gpu.direct){gpu.draw(warpedFlat);return}
+ if(gpu&&gpu.direct){gpu.draw(warpedFlat,elapsed,delta,speaking,amount);return}
  ctx.clearRect(0,0,W,H);
  if(amount===0)ctx.drawImage(image,0,0,W,H);else if(gpu){gpu.draw(warpedFlat);ctx.drawImage(gpu.surface,0,0)}else{
   const warped=vertices.map((_,i)=>[warpedFlat[i*2],warpedFlat[i*2+1]]);
@@ -216,18 +225,49 @@ function render(){const phase=phaseValue,amount=Number(controls.amount.value),ms
  if(!website){const hand=document.querySelector('#hand-rig').getContext('2d');hand.clearRect(0,0,300,200);hand.drawImage(canvas,...(config?.handCrop||[95,210,225,150]),0,0,300,200);}
  if(controls.bones.checked){ctx.strokeStyle='#9be3ff';ctx.fillStyle='#102438';ctx.lineWidth=3;joints.forEach((j,i)=>{const p=apply(ms[i],j.p);if(j.parent>=0){ctx.beginPath();ctx.moveTo(...apply(ms[j.parent],joints[j.parent].p));ctx.lineTo(...p);ctx.stroke()}ctx.beginPath();ctx.arc(...p,7,0,Math.PI*2);ctx.fill();ctx.stroke()})}
 }
-let gpu=null,phaseValue=0,rafId=0;
+let gpu=null,phaseValue=0,rafId=0,elapsed=0,speaking=false;
 let running=!matchMedia('(prefers-reduced-motion: reduce)').matches,ready=false,last=0;
 function scheduleFrame(){if(!rafId&&ready&&running&&!document.hidden)rafId=requestAnimationFrame(tick)}
-function setRunning(v){running=v;last=0;controls.play.textContent=v?'Pause':'Play';if(v)scheduleFrame()}setRunning(running);
+function setRunning(v){if(v!==running)last=0;running=v;controls.play.textContent=v?'Pause':'Play';if(v)scheduleFrame()}setRunning(running);
 controls.play.onclick=()=>setRunning(!running);controls.rest.onclick=()=>{setRunning(false);controls.amount.value=0;if(ready)render()};controls.phase.oninput=()=>{setRunning(false);phaseValue=Number(controls.phase.value);if(ready)render()};controls.amount.oninput=controls.bones.onchange=()=>ready&&render();
-image.onload=()=>{gpu=typeof createMeshRenderer==='function'?createMeshRenderer(W,H,image,vertices,triangles,website?canvas:null):null;if(canvas.dataset)canvas.dataset.renderer=gpu?'webgl':'canvas2d';if(website&&!gpu){parent.postMessage({type:'butler-unavailable'},location.origin);return}if(website)gpu.surface.addEventListener('webglcontextlost',()=>parent.postMessage({type:'butler-unavailable'},location.origin));ready=true;if(!website){document.querySelector('#hand-original').getContext('2d').drawImage(image,...(config?.handCrop||[95,210,225,150]),0,0,300,200);document.querySelector('#original').getContext('2d').drawImage(image,0,0,W,H)}render();if(website)parent.postMessage({type:'butler-ready'},location.origin);scheduleFrame()};
+function unavailable() {
+  ready = false;
+  setRunning(false);
+  parent.postMessage({type:'butler-unavailable'},location.origin);
+}
+image.onload = async () => {
+  try {
+    let portrait = null;
+    if (website) {
+      const module = await import('./nb3-expression-overlay.js');
+      portrait = await module.loadPortrait(avatar, portraitData, portraitFragment);
+    }
+    gpu = typeof createMeshRenderer === 'function'
+      ? createMeshRenderer(W,H,image,vertices,triangles,website ? canvas : null,portrait) : null;
+    if (website && !gpu) return unavailable();
+    if (canvas.dataset) canvas.dataset.renderer = portrait ? 'vance' : (gpu ? 'webgl' : 'canvas2d');
+    if (website) gpu.surface.addEventListener('webglcontextlost', unavailable);
+    else {
+      document.querySelector('#hand-original').getContext('2d').drawImage(image,...(config?.handCrop||[95,210,225,150]),0,0,300,200);
+      document.querySelector('#original').getContext('2d').drawImage(image,0,0,W,H);
+    }
+    ready = true;
+    render();
+    if (website) parent.postMessage({type:'butler-ready'}, location.origin);
+    scheduleFrame();
+  } catch (error) {
+    if (!website) throw error;
+    unavailable();
+  }
+};
 image.onerror=()=>{if(website)parent.postMessage({type:'butler-unavailable'},location.origin);else document.querySelector('p').textContent='Artwork could not load.'};
 function tick(now){
  rafId=0;
  if(ready&&running&&!document.hidden){
-  if(last)phaseValue=(phaseValue+(now-last)/((config?.cycle||8)*1000))%1;
-  last=now;controls.phase.value=phaseValue;render();
+  const delta=last ? Math.min(.1, Math.max(0,(now-last)/1000)) : 0;
+  elapsed+=delta;
+  phaseValue=(phaseValue+delta/(config?.cycle||8))%1;
+  last=now;controls.phase.value=phaseValue;render(delta);
   scheduleFrame();
  }else last=0;
 }
@@ -239,6 +279,7 @@ window.rigCheck=()=>{let error=0;const ms=pose(0,0);for(const v of vertices)for(
 if(typeof window.addEventListener==='function')window.addEventListener('message',event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='butler-controls')return;
  const {amount,bones,playing}=event.data;
+ if(typeof event.data.speaking==='boolean')speaking=event.data.speaking;
  if(Number.isFinite(amount))controls.amount.value=Math.max(0,Math.min(1,amount));
  if(typeof bones==='boolean')controls.bones.checked=bones;
  if(typeof playing==='boolean')setRunning(playing);

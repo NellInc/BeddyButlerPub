@@ -19,7 +19,7 @@ FONT_PATHS = [
     Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
 ]
 FONT = next(path for path in FONT_PATHS if path.exists())
-APP_ICON = ROOT / "Artwork Sources/AppIcon/beddy-butler-2026-master-4k.png"
+APP_ICON = ROOT / "Artwork Sources/Rendered/beddy-butler-painted-icon.png"
 MARGIN = 180
 # Preferences windows sit right-aligned at MARGIN, clear of the 1260 px text column.
 PREFERENCES_WIDTH = 1300
@@ -439,7 +439,7 @@ def add_character(
     y: int,
     size: tuple[int, int],
 ) -> None:
-    character = Image.open(ROOT / f"Artwork Sources/Characters/{name}-2026-4k.png").convert("RGBA")
+    character = Image.open(ROOT / f"Artwork Sources/Rendered/{name}-paint-registered.png").convert("RGBA")
     character.thumbnail(size, Image.Resampling.LANCZOS)
     composite_drop_shadow(
         canvas, character, x, y, offset_x=16, offset_y=24, blur_radius=24, opacity=0.24

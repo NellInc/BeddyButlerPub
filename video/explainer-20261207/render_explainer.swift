@@ -356,12 +356,12 @@ final class Assets {
         let sDir = repoDir + "/AppStore/Screenshots/"
         // Crop strictly inside each native macOS window bezel (right edge <= 2694/2880 = 0.9354)
         // so zero pixels of the outer App Store marketing canvas or orbit arc leak into showcase frames.
-        shotTonight       = cropRightPanel(loadImage(sDir + "01-gentler-evenings.png"), xFrac: 0.5060, yFrac: 0.1240, wFrac: 0.4290, hFrac: 0.7300)
-        shotPersonalities = cropRightPanel(loadImage(sDir + "02-progressive-personalities.png"), xFrac: 0.4875, yFrac: 0.0950, wFrac: 0.4475, hFrac: 0.8050)
-        shotSchedules     = cropRightPanel(loadImage(sDir + "03-flexible-schedules.png"), xFrac: 0.4875, yFrac: 0.1240, wFrac: 0.4475, hFrac: 0.7520)
-        shotAccessible    = cropRightPanel(loadImage(sDir + "04-accessible-nudges.png"), xFrac: 0.5600, yFrac: 0.1240, wFrac: 0.3750, hFrac: 0.7300)
-        shotOneNight      = cropRightPanel(loadImage(sDir + "05-one-night-adjustment.png"), xFrac: 0.4875, yFrac: 0.0620, wFrac: 0.4475, hFrac: 0.8760)
-        shotPrivate       = cropRightPanel(loadImage(sDir + "06-free-and-private.png"), xFrac: 0.4875, yFrac: 0.0620, wFrac: 0.4475, hFrac: 0.8760)
+        shotTonight       = cropRightPanel(loadImage(sDir + "01-gentler-evenings.png"), xFrac: 0.5031, yFrac: 0.1256, wFrac: 0.4323, hFrac: 0.7267)
+        shotPersonalities = cropRightPanel(loadImage(sDir + "02-progressive-personalities.png"), xFrac: 0.4882, yFrac: 0.1189, wFrac: 0.4472, hFrac: 0.7617)
+        shotSchedules     = cropRightPanel(loadImage(sDir + "03-flexible-schedules.png"), xFrac: 0.4882, yFrac: 0.1211, wFrac: 0.4472, hFrac: 0.7572)
+        shotAccessible    = cropRightPanel(loadImage(sDir + "04-accessible-nudges.png"), xFrac: 0.5628, yFrac: 0.1256, wFrac: 0.3726, hFrac: 0.7267)
+        shotOneNight      = cropRightPanel(loadImage(sDir + "05-one-night-adjustment.png"), xFrac: 0.4882, yFrac: 0.0617, wFrac: 0.4472, hFrac: 0.8767)
+        shotPrivate       = cropRightPanel(loadImage(sDir + "06-free-and-private.png"), xFrac: 0.4882, yFrac: 0.1117, wFrac: 0.4472, hFrac: 0.7767)
 
         glowBlue   = makeGlowOrbImage(size: 160, color: C_BLUE)
         glowViolet = makeGlowOrbImage(size: 160, color: C_VIOLET)

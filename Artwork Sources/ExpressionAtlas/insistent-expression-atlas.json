@@ -1,0 +1,157 @@
+{
+  "personality": "insistent",
+  "canvasSize": [
+    960,
+    1210
+  ],
+  "headBox": [
+    370,
+    0,
+    650,
+    315
+  ],
+  "headJointIndex": 16,
+  "faceSourceBox": [
+    416,
+    142,
+    608,
+    302
+  ],
+  "normalizedFaceRect": {
+    "x": 0.433333,
+    "yTopLeft": 0.117355,
+    "yBottomLeft": 0.750413,
+    "width": 0.2,
+    "height": 0.132231,
+    "centerOffsetX": 0.033333,
+    "centerOffsetY": 0.316529
+  },
+  "stripImage": "insistent-expression-strip.png",
+  "atlasSize": [
+    768,
+    160
+  ],
+  "cellSize": [
+    192,
+    160
+  ],
+  "columns": 4,
+  "rows": 1,
+  "expressionZOrder": 1,
+  "drawOrder": [
+    "base_mesh",
+    "expression_strip"
+  ],
+  "restFrameIndex": 0,
+  "frames": {
+    "rest": {
+      "index": 0,
+      "column": 0,
+      "row": 0,
+      "pixelRect": [
+        0,
+        0,
+        192,
+        160
+      ],
+      "uvTopLeft": {
+        "u0": 0.0,
+        "v0": 0.0,
+        "u1": 0.25,
+        "v1": 1.0,
+        "uOffset": 0.0,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "half_blink": {
+      "index": 1,
+      "column": 1,
+      "row": 0,
+      "pixelRect": [
+        192,
+        0,
+        192,
+        160
+      ],
+      "uvTopLeft": {
+        "u0": 0.25,
+        "v0": 0.0,
+        "u1": 0.5,
+        "v1": 1.0,
+        "uOffset": 0.25,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.25,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "closed_blink": {
+      "index": 2,
+      "column": 2,
+      "row": 0,
+      "pixelRect": [
+        384,
+        0,
+        192,
+        160
+      ],
+      "uvTopLeft": {
+        "u0": 0.5,
+        "v0": 0.0,
+        "u1": 0.75,
+        "v1": 1.0,
+        "uOffset": 0.5,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.5,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "nudge": {
+      "index": 3,
+      "column": 3,
+      "row": 0,
+      "pixelRect": [
+        576,
+        0,
+        192,
+        160
+      ],
+      "uvTopLeft": {
+        "u0": 0.75,
+        "v0": 0.0,
+        "u1": 1.0,
+        "v1": 1.0,
+        "uOffset": 0.75,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.75,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    }
+  },
+  "shyLayers": null
+}

@@ -114,6 +114,16 @@
 		2DC767031B78D25F00866072 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2DC767021B78D25F00866072 /* Images.xcassets */; };
 		2DC767121B78D25F00866072 /* Beddy_ButlerWallClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC767111B78D25F00866072 /* Beddy_ButlerWallClockTests.swift */; };
 		2DCCAA221BD76EED00F96405 /* Beddy_ButlerLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCCAA211BD76EED00F96405 /* Beddy_ButlerLoginTests.swift */; };
+		BEFA00000000000000000003 /* ButlerExpressionAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFA00000000000000000004 /* ButlerExpressionAtlas.swift */; };
+		BEEA00000000000000000005 /* ButlerPortrait.fsh in Resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000006 /* ButlerPortrait.fsh */; };
+		BEEA00000000000000000100 /* nb3-expression-atlas.json in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000200 /* nb3-expression-atlas.json */; };
+		BEEA00000000000000000101 /* portraits.json in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000201 /* portraits.json */; };
+		BEEA00000000000000000102 /* shy-expression-strip.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000202 /* shy-expression-strip.png */; };
+		BEEA00000000000000000103 /* shy-pvmap.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000203 /* shy-pvmap.png */; };
+		BEEA00000000000000000104 /* insistent-expression-strip.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000204 /* insistent-expression-strip.png */; };
+		BEEA00000000000000000105 /* insistent-pvmap.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000205 /* insistent-pvmap.png */; };
+		BEEA00000000000000000106 /* zombie-expression-strip.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000206 /* zombie-expression-strip.png */; };
+		BEEA00000000000000000107 /* zombie-pvmap.png in Portrait resources */ = {isa = PBXBuildFile; fileRef = BEEA00000000000000000207 /* zombie-pvmap.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -125,6 +135,27 @@
 			remoteInfo = "Beddy Butler";
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BEEA00000000000000000007 /* Portrait resources */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "expression-atlas";
+			dstSubfolderSpec = 7;
+			files = (
+				BEEA00000000000000000100 /* nb3-expression-atlas.json in Portrait resources */,
+				BEEA00000000000000000101 /* portraits.json in Portrait resources */,
+				BEEA00000000000000000102 /* shy-expression-strip.png in Portrait resources */,
+				BEEA00000000000000000103 /* shy-pvmap.png in Portrait resources */,
+				BEEA00000000000000000104 /* insistent-expression-strip.png in Portrait resources */,
+				BEEA00000000000000000105 /* insistent-pvmap.png in Portrait resources */,
+				BEEA00000000000000000106 /* zombie-expression-strip.png in Portrait resources */,
+				BEEA00000000000000000107 /* zombie-pvmap.png in Portrait resources */,
+			);
+			name = "Portrait resources";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		BBAA00000000000000000001 /* LocalNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationManager.swift; sourceTree = "<group>"; };
@@ -239,6 +270,16 @@
 		2DC767111B78D25F00866072 /* Beddy_ButlerWallClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Beddy_ButlerWallClockTests.swift; sourceTree = "<group>"; };
 		2DCCAA211BD76EED00F96405 /* Beddy_ButlerLoginTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Beddy_ButlerLoginTests.swift; sourceTree = "<group>"; };
 		2DD3490E1BAEC1B30097D9E5 /* Beddy Butler.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Beddy Butler.entitlements"; sourceTree = "<group>"; };
+		BEFA00000000000000000004 /* ButlerExpressionAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ButlerExpressionAtlas.swift"; sourceTree = "<group>"; };
+		BEEA00000000000000000006 /* ButlerPortrait.fsh */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ButlerPortrait.fsh"; sourceTree = "<group>"; };
+		BEEA00000000000000000200 /* nb3-expression-atlas.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "nb3-expression-atlas.json"; sourceTree = "<group>"; };
+		BEEA00000000000000000201 /* portraits.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "portraits.json"; sourceTree = "<group>"; };
+		BEEA00000000000000000202 /* shy-expression-strip.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "shy-expression-strip.png"; sourceTree = "<group>"; };
+		BEEA00000000000000000203 /* shy-pvmap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "shy-pvmap.png"; sourceTree = "<group>"; };
+		BEEA00000000000000000204 /* insistent-expression-strip.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "insistent-expression-strip.png"; sourceTree = "<group>"; };
+		BEEA00000000000000000205 /* insistent-pvmap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "insistent-pvmap.png"; sourceTree = "<group>"; };
+		BEEA00000000000000000206 /* zombie-expression-strip.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "zombie-expression-strip.png"; sourceTree = "<group>"; };
+		BEEA00000000000000000207 /* zombie-pvmap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "zombie-pvmap.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -259,6 +300,21 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		BEEA00000000000000000008 /* expression-atlas */ = {
+			isa = PBXGroup;
+			children = (
+				BEEA00000000000000000200 /* nb3-expression-atlas.json */,
+				BEEA00000000000000000201 /* portraits.json */,
+				BEEA00000000000000000202 /* shy-expression-strip.png */,
+				BEEA00000000000000000203 /* shy-pvmap.png */,
+				BEEA00000000000000000204 /* insistent-expression-strip.png */,
+				BEEA00000000000000000205 /* insistent-pvmap.png */,
+				BEEA00000000000000000206 /* zombie-expression-strip.png */,
+				BEEA00000000000000000207 /* zombie-pvmap.png */,
+			);
+			path = "../Website/assets/avatar-rig/expression-atlas";
+			sourceTree = "<group>";
+		};
 		2D32ADB61B7FB9EE00E03480 /* Assets */ = {
 			isa = PBXGroup;
 			children = (
@@ -434,6 +490,9 @@
 		2DC7671C1B78D38600866072 /* Controllers */ = {
 			isa = PBXGroup;
 			children = (
+				BEFA00000000000000000004 /* ButlerExpressionAtlas.swift */,
+				BEEA00000000000000000006 /* ButlerPortrait.fsh */,
+				BEEA00000000000000000008 /* expression-atlas */,
 				BEEA00000000000000000002 /* ButlerRigView.swift */,
 				2DC767001B78D25F00866072 /* PreferencesViewController.swift */,
 				2D6082C01BC669EB00FFF44C /* AboutViewController.swift */,
@@ -451,6 +510,7 @@
 				2DC766F51B78D25F00866072 /* Sources */,
 				2DC766F61B78D25F00866072 /* Frameworks */,
 				2DC766F71B78D25F00866072 /* Resources */,
+				BEEA00000000000000000007 /* Portrait resources */,
 			);
 			buildRules = (
 			);
@@ -574,6 +634,7 @@
 				2D5ECA2A1C26F034005C9E1A /* 20151210 - Nell Watson - Insistent.08.mp3 in Resources */,
 				2D5ECA6A1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.35.mp3 in Resources */,
 				2D5ECA6D1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.38.mp3 in Resources */,
+				BEEA00000000000000000005 /* ButlerPortrait.fsh in Resources */,
 				2DC767031B78D25F00866072 /* Images.xcassets in Resources */,
 				2D5ECA6F1C26F034005C9E1A /* 20151210 - Nell Watson - Zombie.40.mp3 in Resources */,
 				2D5ECA441C26F034005C9E1A /* 20151210 - Nell Watson - Shy.16.mp3 in Resources */,
@@ -635,6 +696,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BEFA00000000000000000003 /* ButlerExpressionAtlas.swift in Sources */,
 				BEEA00000000000000000001 /* ButlerRigView.swift in Sources */,
 				2D4B84851B87230F00735187 /* UserDefaultKeys.swift in Sources */,
 				2D20F5B81B84CF3F00FE7EFC /* ButlerTimer.swift in Sources */,
@@ -767,14 +829,14 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 618;
+				CURRENT_PROJECT_VERSION = 619;
 				DEVELOPMENT_TEAM = BBYYCBH7EW;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Beddy Butler/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 2.0.6;
+				MARKETING_VERSION = 2.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.nellwatson.$(PRODUCT_NAME:rfc1034identifier)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -794,14 +856,14 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 618;
+				CURRENT_PROJECT_VERSION = 619;
 				DEVELOPMENT_TEAM = BBYYCBH7EW;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Beddy Butler/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 2.0.6;
+				MARKETING_VERSION = 2.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.nellwatson.$(PRODUCT_NAME:rfc1034identifier)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

@@ -5,7 +5,7 @@
   <title>Support, Beddy Butler</title>
   <meta name="description" content="Help, troubleshooting, and feedback for Beddy Butler on macOS.">
   <meta name="theme-color" content="#071328"><meta name="color-scheme" content="dark"><link rel="canonical" href="https://www.beddybutler.com/support/">
-  <link rel="icon" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/assets/styles.css?v=20261207"><link rel="describedby" type="text/plain" href="/llms.txt" title="Site guide for language models">
+  <link rel="icon" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><link rel="stylesheet" href="/assets/styles.css?v=20261214"><link rel="describedby" type="text/plain" href="/llms.txt" title="Site guide for language models">
   <meta property="og:type" content="website"><meta property="og:title" content="Support, Beddy Butler"><meta property="og:description" content="Help, troubleshooting, and feedback for Beddy Butler on macOS."><meta property="og:url" content="https://www.beddybutler.com/support/">
   <meta property="og:image" content="https://www.beddybutler.com/assets/social-preview.jpg"><meta property="og:image:alt" content="Beddy Butler beside a crescent moon beneath a night sky"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 </head>
@@ -18,114 +18,133 @@
   </header>
   <main class="legal-main" id="main">
     <h1>How may the Butler help?</h1>
-    <p class="legal-lede">Most controls are one click away from the moon in your menu bar.</p>
+    <p class="legal-lede">Click the moon in your Mac’s menu bar to see tonight’s plans. If the moon is missing, open Beddy Butler from Applications.</p>
 
-    <div class="support-grid">
-      <a class="support-card" href="https://github.com/NellInc/beddybutlerpub/issues/new/choose"><h2>Report a problem</h2><p>Open the guided GitHub issue form to report a bug or accessibility issue.</p></a>
-      <a class="support-card" href="/privacy/"><h2>Review your data</h2><p>See exactly what Beddy stores locally and what it never collects.</p></a>
-    </div>
+    <nav class="topic-links" aria-label="Support topics">
+      <a href="#menu">Menu bar and startup</a>
+      <a href="#nudges">Reminders and sound</a>
+      <a href="#schedules">Schedules</a>
+      <a href="#permissions">Privacy and permissions</a>
+      <a href="#bug-report-title">Report a problem</a>
+    </nav>
 
-    <section aria-labelledby="bug-report-title">
-      <h2 id="bug-report-title">Submit a bug report through GitHub</h2>
-      <p>GitHub hosts Beddy Butler's public issue tracker. To report a problem:</p>
-      <ol>
-        <li>Open the <a href="https://github.com/NellInc/beddybutlerpub/issues/new/choose">Beddy Butler issue form on GitHub</a>.</li>
-        <li>Choose <strong>Bug report</strong>. Sign in to GitHub if prompted.</li>
-        <li>Enter the Beddy Butler version from About, your macOS version, what you expected, what happened, and the steps that reproduce the problem.</li>
-        <li>Review the report for private bedtime details, then select <strong>Submit new issue</strong>.</li>
-      </ol>
-      <p>You may include a screenshot when it helps explain the problem. Remove personal information before uploading it.</p>
-    </section>
-
-    <h2>Frequently asked questions</h2>
+    <h2 id="menu">Menu bar and startup</h2>
     <div class="faq-list">
       <details class="faq-item" open>
-        <summary>Where did the app go?</summary>
+        <summary>Where is the Dock icon?</summary>
         <div class="faq-body">
-          <p>Beddy Butler is a menu bar app and intentionally has no Dock icon. Look for the moon near the right side of the macOS menu bar. Click it for the Tonight panel. Right click it for Preferences and the complete command menu.</p>
+          <p>The Butler keeps to the menu bar. There’s no Dock icon. Click the moon near the top right of your screen to open <strong>Tonight</strong>, or right-click it for the full menu.</p>
         </div>
       </details>
-
       <details class="faq-item">
-        <summary>I cannot see the moon</summary>
+        <summary>What if the moon is missing?</summary>
         <div class="faq-body">
-          <p>Open Beddy Butler again from Applications. On Macs with a crowded menu bar, macOS or a menu bar organiser may hide the icon. Temporarily reveal hidden menu bar items, then keep Beddy visible.</p>
+          <p>Open Beddy Butler again from Applications. If it is already running, this opens Preferences even when the moon is hidden. On Macs with a crowded menu bar, macOS or a menu bar organiser may hide the icon. Temporarily reveal hidden menu bar items, then keep Beddy visible.</p>
         </div>
       </details>
-
       <details class="faq-item">
-        <summary>I cannot hear a reminder</summary>
+        <summary>How do I change Open at Login or quit completely?</summary>
+        <div class="faq-body">
+          <p>In Preferences under Startup, turn <strong>Open Beddy Butler at login</strong> on or off. If macOS asks for approval, choose <strong>Open Login Items Settings</strong>. To quit immediately, right-click the moon and choose <strong>Quit Beddy Butler</strong>.</p>
+        </div>
+      </details>
+    </div>
+
+    <h2 id="nudges">Reminders and sound</h2>
+    <div class="faq-list">
+      <details class="faq-item">
+        <summary>Why haven’t my reminders started?</summary>
+        <div class="faq-body">
+          <p>On first launch, set your bedtime window in Preferences and click <strong>Start Beddy Butler</strong>. A preview lets you try a nudge before you switch on reminders.</p>
+          <p>Click the moon to check Tonight. Look for your next nudge and check whether tonight is paused, snoozed or already finished. Leave Beddy Butler running for reminders to arrive.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>Why can’t I hear the Butler?</summary>
         <div class="faq-body">
           <ul>
-            <li>Open Preferences and confirm Nudge delivery includes Sound.</li>
-            <li>Check Beddy Butler's voice volume.</li>
-            <li>Check the Mac's output volume and selected audio device.</li>
-            <li>Right click the menu bar moon and choose Hear a Shy Sample (or your selected voice).</li>
+            <li>In Preferences, set <strong>Nudge delivery</strong> to <strong>Sound</strong> or <strong>Both</strong>.</li>
+            <li>Set <strong>Voice volume</strong> above zero.</li>
+            <li>Check the Mac’s output volume and selected audio device.</li>
+            <li>Use the preview beside your chosen Butler in Preferences to test the sound.</li>
           </ul>
         </div>
       </details>
-
       <details class="faq-item">
-        <summary>I prefer a silent reminder</summary>
+        <summary>Can I have a silent reminder?</summary>
         <div class="faq-body">
-          <p>Choose Visual in Preferences. The menu bar icon gains a persistent badge when a nudge is due. You can also enable silent Notification Centre alerts with Acknowledge, Snooze, and Pause actions.</p>
+          <p>In Preferences, set <strong>Nudge delivery</strong> to <strong>Visual</strong>. The menu bar icon gains a persistent badge when a nudge is due. You can also enable silent Notification Centre alerts with Acknowledge, Snooze, and Pause actions.</p>
         </div>
       </details>
-
       <details class="faq-item">
-        <summary>My schedule changes from week to week</summary>
+        <summary>Why can’t I see Notification Centre alerts?</summary>
         <div class="faq-body">
-          <p>Use a rotating schedule. Choose an anchor date, then enter the number of primary and alternate nights in your cycle. Beddy calculates the pattern in either direction, so it remains stable before and after that date.</p>
+          <p>In Preferences, set <strong>Nudge delivery</strong> to <strong>Visual</strong> or <strong>Both</strong>, then turn on <strong>Also show a silent Notification Centre alert</strong>. If permission is off, choose <strong>Open Notification Settings</strong>, allow alerts in macOS, then return to Beddy Butler and turn the alert on again. The menu bar badge works either way.</p>
         </div>
       </details>
+    </div>
 
+    <h2 id="schedules">Schedules</h2>
+    <div class="faq-list">
       <details class="faq-item">
-        <summary>Friday or Saturday needs a different bedtime</summary>
+        <summary>Can I change bedtime just for tonight?</summary>
+        <div class="faq-body">
+          <p>In Preferences, go to <strong>Tonight</strong> and expand <strong>One-night adjustment</strong>. Turn on <strong>Use different times tonight</strong>, then set when nudges should begin and when you plan to go to bed. Your usual schedule stays as it is.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary>Can I choose a different bedtime for certain nights?</summary>
         <div class="faq-body">
           <p>Enable the second schedule, give it a meaningful name, and select exactly the nights it should use. This supports religious observance, family routines, weekends, and any other weekly pattern.</p>
         </div>
       </details>
-
       <details class="faq-item">
-        <summary>Beddy opened at the wrong local time after travel</summary>
+        <summary>How do I set up rotating shifts?</summary>
         <div class="faq-body">
-          <p>The app listens for time zone, clock, sleep, and wake changes. If the displayed schedule has not refreshed, quit and reopen Beddy Butler. Please report the original and destination time zones if the problem returns.</p>
+          <p>Enable the second schedule and choose <strong>Rotating cycle</strong> under <strong>Repeat pattern</strong>. Choose an anchor date and set the number of nights for each schedule. Beddy calculates the pattern in either direction, so it remains stable before and after that date.</p>
         </div>
       </details>
+      <details class="faq-item">
+        <summary>Why is the time wrong after travelling?</summary>
+        <div class="faq-body">
+          <p>The app listens for time zone, clock, sleep, and wake changes. If the displayed schedule has not refreshed, quit and reopen Beddy Butler. If the problem returns, report the time difference using example locations to keep your travel details private.</p>
+        </div>
+      </details>
+    </div>
 
+    <h2 id="permissions">Privacy and permissions</h2>
+    <div class="faq-list">
       <details class="faq-item">
         <summary>Does Beddy Butler need an account or collect analytics?</summary>
         <div class="faq-body">
-          <p>No. The app has no account, advertising, analytics, tracking, or network entitlement. Schedule and preference data stays in the app's sandboxed local settings on your Mac.</p>
+          <p>No. The app has no account, advertising, analytics, tracking, or network entitlement. Schedule and preference data stays in the app’s local settings on your Mac.</p>
         </div>
       </details>
-
       <details class="faq-item">
         <summary>Does Beddy Butler use the microphone?</summary>
         <div class="faq-body">
           <p>No. The voices are bundled recordings. Beddy Butler does not request microphone, camera, contacts, calendar, photos, or location access.</p>
         </div>
       </details>
-
       <details class="faq-item">
         <summary>Why does Beddy Butler ask for notification permission?</summary>
         <div class="faq-body">
           <p>Permission is requested only if you enable optional Notification Centre alerts. These alerts are local and silent. They offer Acknowledge, Snooze, and Pause actions.</p>
         </div>
       </details>
-
-      <details class="faq-item">
-        <summary>How do I change Open at Login or quit completely?</summary>
-        <div class="faq-body">
-          <p>Open Preferences to turn Open at Login on or off. To quit immediately, right click the menu bar moon and choose Quit Beddy Butler.</p>
-        </div>
-      </details>
     </div>
 
-    <h2>System requirements</h2>
-    <p>Beddy Butler 2.0 and later requires macOS 13 Ventura or later.</p>
+    <p>See <a href="/privacy/">what Beddy saves on your Mac</a> or explore <a href="/accessibility/">accessibility options</a>.</p>
 
-    <div class="legal-note"><strong>When reporting a bug:</strong> include the Beddy Butler version, macOS version, selected personality, nudge delivery, and whether the bedtime window crosses midnight. Please omit private bedtime details you do not want to share publicly.</div>
+    <h2 id="bug-report-title">Report a problem</h2>
+    <p>Beddy Butler 2.0 and later require macOS 13 Ventura or later. To check your app version, click the moon and choose <strong>About</strong>.</p>
+    <div class="legal-note"><strong>GitHub issues are public.</strong> Leave out private schedule details and crop personal information from screenshots. For security concerns, use <a href="https://github.com/NellInc/beddybutlerpub/security">private vulnerability reporting</a>.</div>
+    <ol>
+      <li>Open the <a href="https://github.com/NellInc/beddybutlerpub/issues/new/choose">Beddy Butler issue form on GitHub</a>. Sign in if prompted and choose <strong>Bug report</strong>, or use the <a href="https://github.com/NellInc/beddybutlerpub/issues/new?template=accessibility.yml">accessibility report form</a>.</li>
+      <li>Include your Beddy Butler and macOS versions, what you expected, what happened and the steps to reproduce it.</li>
+      <li>For a missed nudge, tell us which personality and delivery mode you chose and whether your bedtime window crosses midnight.</li>
+      <li>Check the report for personal details, then select <strong>Submit new issue</strong>.</li>
+    </ol>
   </main>
   <footer>
     <div class="footer-brand"><img src="/assets/favicon.png" srcset="/assets/favicon.png 1x, /assets/apple-touch-icon.png 2x" width="38" height="38" alt=""><span><strong>Beddy Butler</strong><small>A gentler way to go to bed.</small></span></div>

@@ -1,5 +1,17 @@
+import AppKit
 import Foundation
 import SwiftUI
+
+extension View {
+    @ViewBuilder
+    func badgeActionStyle(primary: Bool) -> some View {
+        if primary {
+            primaryGlassButton()
+        } else {
+            buttonStyle(BeddySecondaryButtonStyle())
+        }
+    }
+}
 
 private struct TonightPresentation {
     let panelTitle: String
@@ -21,13 +33,13 @@ private struct TonightPresentation {
     init(state: ButlerEveningState, delivery: NudgeDelivery) {
         switch state {
         case .awaitingSetup:
-            panelTitle = "Welcome to the night shift"
+            panelTitle = "Good evening."
             statusTitle = "Awaiting setup"
             statusColor = BeddyPalette.faint
             eyebrow = "NEXT NUDGE"
             value = "Not started"
             date = nil
-            detail = "Complete setup in Preferences."
+            detail = "Choose your bedtime in Preferences."
             symbol = "moon.zzz.fill"
             accent = BeddyPalette.blue
             orbColors = [BeddyPalette.blueBright, BeddyPalette.orbBottom]
@@ -49,8 +61,8 @@ private struct TonightPresentation {
             eyebrow = "NUDGE WAITING"
             value = count == 1 ? "Ready" : "\(count) waiting"
             date = nil
-            detail = "A persistent badge is waiting for you"
-            symbol = "bell.badge.fill"
+            detail = "Acknowledge to clear the moon badge."
+            symbol = MenuBarIcon.nudgeSymbol
             accent = BeddyPalette.warm
             orbColors = [Color(red: 252 / 255, green: 212 / 255, blue: 158 / 255), BeddyPalette.warm]
         case .snoozed(let until):
@@ -108,13 +120,13 @@ private struct TonightPresentation {
                 }
             }
         case .noSchedule:
-            panelTitle = "Evening at ease"
-            statusTitle = "At ease"
+            panelTitle = "Check your bedtime"
+            statusTitle = "Needs a schedule"
             statusColor = BeddyPalette.faint
             eyebrow = "NEXT NUDGE"
-            value = "No plans"
+            value = "Waiting"
             date = nil
-            detail = ""
+            detail = "Set a valid bedtime window in Preferences."
             symbol = "moon.zzz.fill"
             accent = BeddyPalette.blue
             orbColors = [BeddyPalette.blueBright, BeddyPalette.orbBottom]
@@ -145,14 +157,14 @@ struct TonightPopoverView: View {
     private var strongEdges: Bool { reduceTransparency || contrast == .increased }
 
     var body: some View {
-        let state = scheduler.eveningState
+        let state: ButlerEveningState = settings.hasActivatedSchedule ? scheduler.eveningState : .awaitingSetup
         let presentation = TonightPresentation(state: state, delivery: settings.nudgeDelivery)
         ZStack {
             BeddyBackdrop()
 
             VStack(alignment: .leading, spacing: 18) {
                 panelHeader(presentation)
-                nextNudgeCard(presentation)
+                nextNudgeCard(presentation, state: state)
                 if staticCapture {
                     scheduleSummary(at: Date(), accent: presentation.accent)
                 } else {
@@ -181,20 +193,22 @@ struct TonightPopoverView: View {
                     )
                     .font(.callout)
                     .foregroundStyle(BeddyPalette.muted)
+                }
 
+                if scheduler.visualNudgePending {
                     Button {
                         acknowledge()
                     } label: {
-                        Label("Acknowledge Badge", systemImage: "checkmark.circle.fill")
+                        Label("Acknowledge badge", systemImage: "checkmark.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(BeddyPrimaryButtonStyle(glow: BeddyPalette.blue))
+                    .badgeActionStyle(primary: settings.hasActivatedSchedule)
                     .accessibilityIdentifier("popover.acknowledge")
                     .help("Clear the waiting visual bedtime badge.")
                 }
 
                 if !scheduler.hasFinishedTonight { actionGrid }
-                progressionFooter
+                if settings.hasActivatedSchedule { progressionFooter }
                 utilityFooter
             }
             .padding(24)
@@ -218,6 +232,7 @@ struct TonightPopoverView: View {
                     .font(.system(size: 21, weight: .bold))
                     .tracking(-0.4)
                     .foregroundStyle(BeddyPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
 
@@ -248,8 +263,8 @@ struct TonightPopoverView: View {
         }
     }
 
-    private func nextNudgeCard(_ presentation: TonightPresentation) -> some View {
-        HStack(spacing: 15) {
+    private func nextNudgeCard(_ presentation: TonightPresentation, state: ButlerEveningState) -> some View {
+        HStack(spacing: 0) {
             ZStack {
                 LinearGradient(
                     colors: presentation.orbColors,
@@ -286,10 +301,29 @@ struct TonightPopoverView: View {
                         .foregroundStyle(BeddyPalette.muted)
                 }
             }
+            .padding(.leading, 15)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 0)
+            // Only show a portrait when a voice is scheduled. Keep the face clear of the date and controls.
+            if case .scheduled(_, let personality) = state, settings.nudgeDelivery.includesSound,
+                let image = NSImage(named: personality.rigAssetName)
+            {
+                Color.clear
+                    .frame(width: 68, height: 76)
+                    .overlay(alignment: .top) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 146)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .offset(y: -12)
+                    }
+                    .accessibilityHidden(true)
+            }
         }
         .padding(17)
+        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         .background {
             if reduceTransparency {
                 RoundedRectangle(cornerRadius: 17, style: .continuous)
@@ -326,8 +360,12 @@ struct TonightPopoverView: View {
         let times = presentation.map {
             (LocalizedScheduleText.time($0.window.start), LocalizedScheduleText.time($0.window.end))
         }
-        let windowText = times.map { "\($0.0)  →  \($0.1)" } ?? "No active nights"
-        let spokenWindow = times.map { "\($0.0) to \($0.1)" } ?? "No active nights"
+        let overnight =
+            presentation.map {
+                !Calendar.autoupdatingCurrent.isDate($0.window.start, inSameDayAs: $0.window.end)
+            } ?? false
+        let windowText = times.map { "\($0.0)  →  \($0.1)\(overnight ? " +1d" : "")" } ?? "No valid window"
+        let spokenWindow = times.map { "\($0.0) to \($0.1)\(overnight ? " next day" : "")" } ?? "No valid window"
         let activeProgress: Double? = {
             guard !scheduler.hasFinishedTonight, let window = presentation?.window, window.contains(referenceDate),
                 window.duration > 0
@@ -343,6 +381,7 @@ struct TonightPopoverView: View {
                     .foregroundStyle(BeddyPalette.muted)
                 Spacer(minLength: 8)
                 Text(windowText)
+                    .layoutPriority(1)
                     .fontWeight(.semibold)
                     .foregroundStyle(BeddyPalette.scheduleTime)
                     .monospacedDigit()
@@ -401,8 +440,17 @@ struct TonightPopoverView: View {
                 .accessibilityIdentifier("popover.snooze")
             }
 
-            if scheduler.canSnooze || scheduler.isSnoozed {
-                // Acknowledge Badge is the primary action while a badge waits, so this steps back.
+            if !settings.hasActivatedSchedule {
+                Button {
+                    openPreferences()
+                } label: {
+                    Label("Set up Beddy Butler", systemImage: "moon.stars")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(BeddyPrimaryButtonStyle(glow: BeddyPalette.blue))
+                .accessibilityIdentifier("popover.setup")
+            } else if scheduler.canSnooze || scheduler.isSnoozed {
+                // Acknowledge badge is the primary action while a badge waits, so this steps back.
                 if scheduler.visualNudgePending {
                     finishTonightButton.buttonStyle(BeddySecondaryButtonStyle())
                 } else {
@@ -423,7 +471,7 @@ struct TonightPopoverView: View {
                 .buttonStyle(BeddySubtleButtonStyle())
                 .foregroundStyle(BeddyPalette.muted)
                 .accessibilityIdentifier("popover.pause")
-                .disabled(!settings.hasActivatedSchedule)
+                .disabled(!settings.hasActivatedSchedule || (!settings.isMuted() && !scheduler.canPause))
                 .help(
                     settings.isMuted()
                         ? "Resume bedtime reminders for tonight."
@@ -531,17 +579,17 @@ struct TonightPopoverView: View {
     }
 
     private var previewButtonSymbol: String {
-        settings.nudgeDelivery.includesSound ? "play.fill" : "bell.badge.fill"
+        settings.nudgeDelivery.includesSound ? "play.fill" : MenuBarIcon.nudgeSymbol
     }
 
     private var footerModeTitle: String {
         if settings.nudgeDelivery == .visual { return "Visual mode" }
-        return settings.progressiveMode ? "Gradually firmer" : "Steady mode"
+        return settings.canEscalateVoice ? "Gradually firmer" : "Steady mode"
     }
 
     private var footerModeDetail: String {
         if settings.nudgeDelivery == .visual { return "Persistent badge" }
-        return settings.progressiveMode
+        return settings.canEscalateVoice
             ? "\(settings.personality.title) to \(settings.effectiveMaximumPersonality.title)"
             : settings.personality.title
     }
@@ -564,7 +612,7 @@ struct TonightPopoverView: View {
                 containingOrAfter: queryDate,
                 schedule: schedule
             ),
-            let selection = schedule.selection(for: window.start, calendar: calendar)
+            let selection = schedule.selection(for: window.anchorDay, calendar: calendar)
         else {
             return nil
         }

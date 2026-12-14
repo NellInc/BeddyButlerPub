@@ -58,8 +58,8 @@ Run this against every finished application bundle:
 ```sh
 python3 Tools/validate_app_bundle.py \
   "/path/to/Beddy Butler.app" \
-  --version 2.0.6 \
-  --build 618 \
+  --version 2.0.7 \
+  --build 619 \
   --require-universal
 ```
 

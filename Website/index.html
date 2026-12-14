@@ -5,17 +5,17 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Beddy Butler, a gentler way to go to bed</title>
-  <meta name="description" content="A completely free, lovingly revamped Mac menu bar companion with flexible bedtime schedules, escalating reminders, and accessible visual nudges.">
+  <meta name="description" content="Bedtime reminders from a rather persistent butler. Choose a voice, a silent badge or both in your Mac menu bar. Free for all. For macOS 13 and later.">
   <meta name="theme-color" content="#071328">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://www.beddybutler.com/">
   <link rel="icon" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261207">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261214">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Beddy Butler">
-  <meta property="og:description" content="Lovingly revamped, available now, and completely free. A gentler way to go to bed.">
+  <meta property="og:description" content="Three original voices, a silent badge and a bedtime that suits your week. Free for Mac.">
   <meta property="og:url" content="https://www.beddybutler.com/">
   <meta property="og:image" content="https://www.beddybutler.com/assets/social-preview.jpg">
   <meta property="og:image:alt" content="Beddy Butler beside a crescent moon beneath a night sky">
@@ -55,59 +55,98 @@
       <span>Beddy Butler</span>
     </a>
     <nav aria-label="Main navigation">
-      <a href="#features">Features</a>
       <a href="#personalities">Personalities</a>
+      <a href="#features">Features</a>
       <a href="/accessibility/">Accessibility</a>
       <a href="/support/">Support</a>
     </nav>
-    <a class="nav-cta" href="https://github.com/NellInc/beddybutlerpub">View on GitHub</a>
+    <a class="nav-cta" href="#explainer"><svg aria-hidden="true" width="11" height="12" viewBox="0 0 11 12" fill="currentColor"><path d="M1 0L11 6 1 12Z"/></svg> Watch the tour</a>
   </header>
 
   <main id="main">
     <section class="hero section-shell" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Your gracious last call for the evening.</h1>
-        <p class="hero-lede">Beddy Butler lives quietly in your menu bar and gently, persistently, sometimes theatrically reminds you that tomorrow deserves a rested you.</p>
+        <p class="hero-lede">One more chapter? Beddy Butler waits in your Mac menu bar and reminds you when it’s time for bed. Politely, at first.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://apps.apple.com/gb/app/beddy-butler/id1197329062?mt=12" aria-label="Download free from the Mac App Store">
-            Download free
+          <a class="button button-primary" href="https://apps.apple.com/gb/app/beddy-butler/id1197329062?mt=12" aria-label="Download free for Mac from the Mac App Store">
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            <span>Download free<span class="wide-label"> for Mac</span></span>
           </a>
-          <a class="button button-quiet" href="#explainer">Watch the tour <span aria-hidden="true">↓</span></a>
+          <a class="button button-quiet" href="#personalities">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v4m5-8v12m5-16v20m5-15v10m5-7v4"/></svg>
+            Hear the Butlers
+          </a>
         </div>
-        <ul class="trust-row" aria-label="Product assurances">
+        <ul class="trust-row" aria-label="Product details">
+          <li><svg class="ui-icon" aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>macOS 13 or later</li>
           <li><svg class="ui-icon" aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>No account</li>
           <li><svg class="ui-icon" aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>No tracking</li>
-          <li><svg class="ui-icon" aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Completely free</li>
-          <li><svg class="ui-icon" aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Native for Mac</li>
         </ul>
       </div>
-
       <div class="hero-visual">
         <div class="moon-glow" aria-hidden="true"></div>
-        <img class="hero-icon" src="/assets/app-icon-640.webp" srcset="/assets/app-icon-640.webp 640w, /assets/app-icon-1280.webp 1280w" sizes="(max-width: 980px) 80vw, 610px" width="640" height="640" alt="Beddy Butler yawning beside a crescent moon">
-        <div class="floating-nudge glass-card" aria-hidden="true">
-          <span class="nudge-moon"><svg class="ui-icon" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></span>
-          <div><strong>Bedtime begins soon</strong><small>A shy reminder, for now.</small></div>
-        </div>
+        <img class="hero-icon" src="/assets/app-icon-640.webp" srcset="/assets/app-icon-640.webp 640w, /assets/app-icon-1280.webp 1280w" sizes="(max-width: 760px) min(70vw, 315px), (max-width: 1228px) 48vw, 570px" width="640" height="640" fetchpriority="high" alt="Beddy Butler stifles a yawn beneath the crescent moon.">
+      </div>
+    </section>
+
+    <section class="personalities section-shell" id="personalities" aria-labelledby="personalities-title">
+      <div class="section-heading centre">
+        <div><h2 id="personalities-title">How firmly may he insist?</h2></div>
+        <p>Try the three voices. Progressive mode can start softly and get firmer as bedtime approaches.</p>
+      </div>
+      <div class="persona-grid">
+        <article class="persona-card shy">
+          <div class="persona-art" data-avatar="shy"><img src="/assets/shy-480.webp" srcset="/assets/shy-480.webp 480w, /assets/shy-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="709" loading="lazy" alt="The Shy Butler yawning politely"></div>
+          <h3>Shy</h3><p>A discreet hint, delivered behind a white glove.</p>
+          <div class="sample-player">
+            <button class="sample-toggle" type="button" id="sample-shy-toggle" aria-controls="sample-shy" aria-label="Hear sample, Shy" hidden>▶ Hear sample</button>
+            <progress class="sample-progress" id="sample-shy-progress" max="100" value="0" aria-hidden="true" hidden></progress>
+            <audio id="sample-shy" aria-label="Shy voice sample" controls preload="none" src="/assets/shy-sample.mp3"></audio>
+            <span class="sample-status" id="sample-shy-status" role="status" aria-live="polite"></span>
+            <button class="sample-retry" type="button" data-player="sample-shy" hidden>Try again</button>
+          </div>
+        </article>
+        <article class="persona-card insistent">
+          <div class="persona-art" data-avatar="insistent"><img src="/assets/insistent-480.webp" srcset="/assets/insistent-480.webp 480w, /assets/insistent-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="605" loading="lazy" alt="The Insistent Butler asking firmly"></div>
+          <h3>Insistent</h3><p>Perfect manners, with a distinct note of impatience.</p>
+          <div class="sample-player">
+            <button class="sample-toggle" type="button" id="sample-insistent-toggle" aria-controls="sample-insistent" aria-label="Hear sample, Insistent" hidden>▶ Hear sample</button>
+            <progress class="sample-progress" id="sample-insistent-progress" max="100" value="0" aria-hidden="true" hidden></progress>
+            <audio id="sample-insistent" aria-label="Insistent voice sample" controls preload="none" src="/assets/insistent-sample.mp3"></audio>
+            <span class="sample-status" id="sample-insistent-status" role="status" aria-live="polite"></span>
+            <button class="sample-retry" type="button" data-player="sample-insistent" hidden>Try again</button>
+          </div>
+        </article>
+        <article class="persona-card zombie">
+          <div class="persona-art" data-avatar="zombie"><img src="/assets/zombie-480.webp" srcset="/assets/zombie-480.webp 480w, /assets/zombie-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="651" loading="lazy" alt="The Zombie Butler in theatrical undead character"></div>
+          <h3>Zombie</h3><p>A glimpse of tomorrow morning if you stay up much longer.</p>
+          <div class="sample-player">
+            <button class="sample-toggle" type="button" id="sample-zombie-toggle" aria-controls="sample-zombie" aria-label="Hear sample, Zombie" hidden>▶ Hear sample</button>
+            <progress class="sample-progress" id="sample-zombie-progress" max="100" value="0" aria-hidden="true" hidden></progress>
+            <audio id="sample-zombie" aria-label="Zombie voice sample" controls preload="none" src="/assets/zombie-sample.mp3"></audio>
+            <span class="sample-status" id="sample-zombie-status" role="status" aria-live="polite"></span>
+            <button class="sample-retry" type="button" data-player="sample-zombie" hidden>Try again</button>
+          </div>
+        </article>
       </div>
     </section>
 
     <section class="explainer section-shell" id="explainer" aria-labelledby="explainer-title">
       <div class="explainer-head">
-        <h2 id="explainer-title">See Beddy Butler in action.</h2>
+        <h2 id="explainer-title">A tour of the night shift.</h2>
       </div>
       <div class="explainer-frame">
-        <video id="explainer-video" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
-          <source src="/assets/beddy-butler-explainer.mp4" type="video/mp4">
-          <track kind="captions" src="/assets/beddy-butler-explainer.vtt" srclang="en" label="English">
-          Your browser does not support embedded MP4 playback.
+        <video id="explainer-video" src="/assets/beddy-butler-explainer.mp4?v=20261214" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp?v=20261214" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
+          <track kind="captions" src="/assets/beddy-butler-explainer.vtt?v=20261214" srclang="en" label="English">
+          <a href="/assets/beddy-butler-explainer.mp4?v=20261214">Open the film as an MP4</a>.
         </video>
         <button class="explainer-overlay" id="explainer-overlay" type="button" aria-label="Play the Beddy Butler explainer film, 3 minutes 22 seconds" hidden>
           <span class="explainer-play-btn" aria-hidden="true"><svg class="ui-icon" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
           <span class="explainer-duration" aria-hidden="true">3:22</span>
         </button>
       </div>
-      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4">Open the MP4 directly</a>.</p>
+      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4?v=20261214">Open the MP4 directly</a>.</p>
       <details class="explainer-transcript">
         <summary>Read the video transcript</summary>
         <div class="explainer-transcript-copy">
@@ -124,154 +163,67 @@
     </section>
 
     <section class="intro section-shell" id="how-it-works" aria-labelledby="intro-title">
-      <h2 id="intro-title">Choose your evening. Choose your Butler. Let the day end.</h2>
-      <div class="steps">
-        <article><span>1</span><h3>Set your window</h3><p>Tell Beddy when you would like the workday to soften and when you truly mean to be in bed.</p></article>
-        <article><span>2</span><h3>Pick a personality</h3><p>Start Shy, stay Insistent, summon Zombie, or let Progressive mode turn up the persuasion.</p></article>
-        <article><span>3</span><h3>Notice, then stop</h3><p>Hear a voice, see a persistent badge, or use both. Snooze once, pause tonight, and carry on tomorrow.</p></article>
-      </div>
+      <h2 id="intro-title">Ready for tonight?</h2>
+      <ol class="steps">
+        <li><h3>Set your hours</h3><p>Pick a bedtime and tell Beddy how early he may begin reminding you.</p></li>
+        <li><h3>Choose a nudge</h3><p>Try a voice, a silent menu bar badge or both. Preview your choice in Preferences.</p></li>
+        <li><h3>Start Beddy Butler</h3><p>Click <strong>Start Beddy Butler</strong>. Look for the little moon in your menu bar.</p></li>
+      </ol>
     </section>
 
     <section class="showcase section-shell" aria-labelledby="showcase-title">
       <div class="showcase-copy">
-        <h2 id="showcase-title">Always near. Never in the way.</h2>
-        <p>Beddy Butler stays in the menu bar until you need him. One click reveals tonight at a glance. A right click opens every useful command.</p>
-        <ul class="feature-list">
-          <li><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></span><div><strong>Tonight, clearly</strong><small>Your next nudge, active personality, schedule, and pause state.</small></div></li>
-          <li><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><strong>One night freedom</strong><small>Adjust tonight without disrupting the routine you rely on.</small></div></li>
-          <li><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg></span><div><strong>Time zone aware</strong><small>Travels, clock changes, sleep, and wake all recalculate automatically.</small></div></li>
-        </ul>
+        <h2 id="showcase-title">One click on the moon.</h2>
+        <p>See who’s on duty, when he’ll call and how much of the evening you have left.</p>
+        <p>Need another ten minutes? Snooze. Turning in early? Choose <strong>I’m heading to bed</strong> and he’ll wish you good night.</p>
+        <a href="/support/#menu">How to use the menu bar <span aria-hidden="true">→</span></a>
       </div>
 
-      <div class="mac-stage" role="img" aria-label="Preview of the Beddy Butler Tonight panel">
+      <div class="mac-stage" role="img" aria-label="Tonight panel showing the next nudge at 10:32 PM, with options to preview both sound and badge, snooze or finish for the night">
         <div class="mac-menubar">
           <span class="menu-apple" aria-hidden="true"><svg class="ui-icon" focusable="false" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg></span>
           <span class="menu-title">Beddy Butler</span>
           <span class="menu-spacer"></span>
           <span aria-hidden="true"><svg class="ui-icon" focusable="false" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg></span>
           <span aria-hidden="true"><svg class="ui-icon" focusable="false" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></span>
-          <time datetime="22:14">22:14</time>
+          <time datetime="22:14">10:14 PM</time>
         </div>
         <div class="app-popover">
           <div class="popover-cap"></div>
           <div class="panel-head">
-            <div><p>TONIGHT</p><h3>Wind down gently</h3></div>
+            <div class="panel-title"><span>Tonight</span>Wind down gently</div>
             <span class="status-pill"><i></i> On duty</span>
           </div>
           <div class="next-card">
             <span class="clock-orb" aria-hidden="true"><svg class="ui-icon" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></span>
-            <div><small>NEXT NUDGE</small><strong>10:32 PM</strong><p>Shy Butler · Sound + badge</p></div>
+            <div><small>NEXT NUDGE</small><strong>10:32 PM</strong><p>Today</p><p>Shy Butler · Sound + badge</p></div>
+            <img src="/assets/shy-480.webp" width="480" height="709" loading="lazy" alt="">
           </div>
           <div class="schedule-line"><span>Evening routine</span><strong>10:00 PM → 11:30 PM</strong></div>
           <div class="schedule-progress" aria-hidden="true"><span></span></div>
           <div class="panel-actions">
-            <span>Hear sample</span><span>Snooze 30 min</span>
+            <span>Preview both</span><span>Snooze 10 min</span>
             <span class="panel-primary">I’m heading to bed</span>
           </div>
-          <div class="panel-foot"><span>Gradually firmer</span><strong>Shy → Insistent → Zombie</strong></div>
+          <div class="panel-foot"><span>Gradually firmer</span><strong>Shy to Zombie</strong></div>
         </div>
       </div>
     </section>
 
     <section class="features section-shell" id="features" aria-labelledby="features-title">
       <div class="section-heading">
-        <div><h2 id="features-title">Your week does not have to look like anyone else's.</h2></div>
-        <p>Weekends, worship, late shifts, rotating rosters, travel, and the occasional exception all belong in a bedtime app.</p>
+        <h2 id="features-title">A week of your own.</h2>
+        <p>Name two schedules and choose which nights belong to each.</p>
       </div>
-
-      <div class="feature-grid">
-        <article class="feature-card feature-wide">
-          <div class="card-copy">
-            <div class="feature-card-head">
-              <span class="icon-chip" aria-hidden="true"><svg class="ui-icon" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/></svg></span>
-              <h3>Any nights you choose</h3>
-            </div>
-            <p>Name two independent schedules and assign any weekdays to either. Friday and Saturday are no longer assumptions.</p>
-          </div>
-          <div class="week-demo" aria-hidden="true">
-            <div><span>M</span><span>T</span><span class="on">W</span><span class="on">T</span><span class="on warm">F</span><span class="warm">S</span><span>S</span></div>
-            <small><i class="primary-dot"></i> Primary <i class="alternate-dot"></i> Observance</small>
-          </div>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-card-head">
-            <span class="icon-chip" aria-hidden="true"><svg class="ui-icon" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M3 20v-4h4"/><path d="M21 4v4h-4"/></svg></span>
-            <h3>Rotating shifts</h3>
-          </div>
-          <p>Build a cycle from working and rest nights. Beddy follows the pattern forward and backward from your chosen anchor date.</p>
-          <div class="cycle-demo" aria-hidden="true"><b>ON</b><b>ON</b><i>OFF</i><i>OFF</i><b>ON</b></div>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-card-head">
-            <span class="icon-chip" aria-hidden="true"><svg class="ui-icon" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-            <h3>One night adjustment</h3>
-          </div>
-          <p>Running late or turning in early? Change tonight only. Your carefully made schedule remains untouched.</p>
-          <div class="adjust-demo" aria-hidden="true"><span>Tonight</span><strong>11:15 PM</strong><small>Regular schedule resumes tomorrow</small></div>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-card-head">
-            <span class="icon-chip" aria-hidden="true"><svg class="ui-icon" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span>
-            <h3>Progressive persuasion</h3>
-          </div>
-          <p>Let reminders naturally escalate as the window continues, then reset to gentle when a new evening begins.</p>
-          <div class="progress-demo" aria-hidden="true"><i></i><i></i><i></i><span>Shy</span><span>Insistent</span><span>Zombie</span></div>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-card-head">
-            <span class="icon-chip" aria-hidden="true"><svg class="ui-icon" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg></span>
-            <h3>Built for clock changes</h3>
-          </div>
-          <p>Calendar based scheduling handles midnight, daylight saving, time zones, sleep, wake, and manual clock corrections.</p>
-          <div class="zone-demo" aria-hidden="true"><span>London</span><i>→</i><span>Tokyo</span><strong>✓</strong></div>
-        </article>
+      <div class="week-demo" role="img" aria-label="Example week: Sunday to Thursday, bedtime at 10:30 PM. Friday and Saturday, bedtime at 11:45 PM.">
+        <div><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span class="warm">Fri</span><span class="warm">Sat</span><span>Sun</span></div>
+        <p><span>Weeknights <strong>10:30 PM</strong></span><span>Weekend <strong>11:45 PM</strong></span></p>
       </div>
-    </section>
-
-    <section class="personalities section-shell" id="personalities" aria-labelledby="personalities-title">
-      <div class="section-heading centre">
-        <div><h2 id="personalities-title">How firmly may he insist?</h2></div>
-        <p>Every voice is original. The restored library has been carefully balanced, deduplicated, and trimmed so every Zombie nudge stays complete and under ten seconds.</p>
-      </div>
-      <div class="persona-grid">
-        <article class="persona-card shy">
-          <div class="persona-art" data-avatar="shy"><img src="/assets/shy-480.webp" srcset="/assets/shy-480.webp 480w, /assets/shy-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="709" loading="lazy" alt="The Shy Butler yawning politely"></div>
-          <h3>Shy</h3><p>Soft, courteous encouragement for those who only need a nudge.</p>
-          <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-shy-toggle" aria-controls="sample-shy" aria-label="Hear sample, Shy" hidden>▶ Hear sample</button>
-            <progress class="sample-progress" id="sample-shy-progress" max="100" value="0" aria-hidden="true" hidden></progress>
-            <audio id="sample-shy" aria-label="Shy voice sample" controls preload="none" src="/assets/shy-sample.mp3"></audio>
-            <span class="sample-status" id="sample-shy-status" role="status" aria-live="polite"></span>
-            <button class="sample-retry" type="button" data-player="sample-shy" hidden>Try again</button>
-          </div>
-        </article>
-        <article class="persona-card insistent">
-          <div class="persona-art" data-avatar="insistent"><img src="/assets/insistent-480.webp" srcset="/assets/insistent-480.webp 480w, /assets/insistent-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="605" loading="lazy" alt="The Insistent Butler asking firmly"></div>
-          <h3>Insistent</h3><p>Clearer direction when courtesy alone is not quite getting through.</p>
-          <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-insistent-toggle" aria-controls="sample-insistent" aria-label="Hear sample, Insistent" hidden>▶ Hear sample</button>
-            <progress class="sample-progress" id="sample-insistent-progress" max="100" value="0" aria-hidden="true" hidden></progress>
-            <audio id="sample-insistent" aria-label="Insistent voice sample" controls preload="none" src="/assets/insistent-sample.mp3"></audio>
-            <span class="sample-status" id="sample-insistent-status" role="status" aria-live="polite"></span>
-            <button class="sample-retry" type="button" data-player="sample-insistent" hidden>Try again</button>
-          </div>
-        </article>
-        <article class="persona-card zombie">
-          <div class="persona-art" data-avatar="zombie"><img src="/assets/zombie-480.webp" srcset="/assets/zombie-480.webp 480w, /assets/zombie-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="651" loading="lazy" alt="The Zombie Butler in theatrical undead character"></div>
-          <h3>Zombie</h3><p>A chilling forewarning of how you might feel tomorrow, staying up far beyond any reasonable hour.</p>
-          <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-zombie-toggle" aria-controls="sample-zombie" aria-label="Hear sample, Zombie" hidden>▶ Hear sample</button>
-            <progress class="sample-progress" id="sample-zombie-progress" max="100" value="0" aria-hidden="true" hidden></progress>
-            <audio id="sample-zombie" aria-label="Zombie voice sample" controls preload="none" src="/assets/zombie-sample.mp3"></audio>
-            <span class="sample-status" id="sample-zombie-status" role="status" aria-live="polite"></span>
-            <button class="sample-retry" type="button" data-player="sample-zombie" hidden>Try again</button>
-          </div>
-        </article>
-      </div>
+      <dl class="exceptions">
+        <div><dt>Rotating shifts</dt><dd>Choose a start date and how many days each routine lasts. The pattern repeats from there.</dd></div>
+        <div><dt>Just for tonight</dt><dd>Change tonight’s hours, even on a night off. Your usual routine resumes tomorrow.</dd></div>
+        <div><dt>Across time zones</dt><dd>Reminders adjust when the clocks change, you travel or your Mac wakes up.</dd></div>
+      </dl>
     </section>
 
     <section class="accessibility section-shell" id="accessibility" aria-labelledby="accessibility-title">
@@ -282,13 +234,14 @@
         <span class="orbit-label orbit-c">Both</span>
       </div>
       <div class="access-copy">
-        <h2 id="accessibility-title">A reminder does not have to make a sound.</h2>
-        <p>Choose a voice, a persistent visual badge, or both. Optional silent Notification Centre alerts add actions without adding noise.</p>
+        <h2 id="accessibility-title">As quiet as you like.</h2>
+        <p>Switch off the voice and let a small badge on the moon do the reminding.</p>
         <div class="access-points">
           <div><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/><circle cx="18" cy="5" r="2.5" fill="currentColor" stroke="none"/></svg></span><p><strong>Persistent visual nudges</strong><small>The menu bar badge remains until you acknowledge it.</small></p></div>
-          <div><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M5 9h14"/><path d="M12 9v5"/><path d="M9 21l3-7 3 7"/></svg></span><p><strong>Native accessibility</strong><small>VoiceOver, Full Keyboard Access, Reduced Motion, and Reduced Transparency.</small></p></div>
-          <div><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0v4l2 3H4l2-3z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/></svg></span><p><strong>Silent notifications</strong><small>Notification alerts stay silent and offer Acknowledge, Snooze, and Pause.</small></p></div>
+          <div><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M5 9h14"/><path d="M12 9v5"/><path d="M9 21l3-7 3 7"/></svg></span><p><strong>Native accessibility</strong><small>VoiceOver, Full Keyboard Access, Reduce Motion and Reduce Transparency.</small></p></div>
+          <div><span aria-hidden="true"><svg class="ui-icon" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0v4l2 3H4l2-3z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M3 3l18 18"/></svg></span><p><strong>Silent notifications</strong><small>Acknowledge, snooze or pause from Notification Centre.</small></p></div>
         </div>
+        <a href="/accessibility/">Explore accessibility <span aria-hidden="true">→</span></a>
       </div>
     </section>
 
@@ -296,7 +249,7 @@
       <div class="privacy-card">
         <span class="privacy-mark" aria-hidden="true"><svg class="ui-icon" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3Z"/><polyline points="9 12 11 14 15 10"/></svg></span>
         <div><h2 id="privacy-title">Everything stays on your Mac.</h2></div>
-        <p>No account. No advertising. No analytics. No schedule leaves your computer. Beddy Butler is a small, self-contained app that never connects to the internet.</p>
+        <p>Your schedule belongs to you. The app works offline, with no account, advertising or analytics.</p>
         <a href="/privacy/">Read the privacy policy <span aria-hidden="true">→</span></a>
       </div>
     </section>
@@ -305,15 +258,15 @@
       <div class="story-year" aria-hidden="true"><span>2016</span><i></i><span>2026</span></div>
       <div class="story-copy">
         <h2 id="story-title">Ten years later, the Butler returns.</h2>
-        <p>Beddy Butler began in 2016 as a playful cure for nights that went on too long. The new edition keeps the original character and recordings, rebuilt natively for modern macOS.</p>
+        <p>Beddy Butler first took up his post in 2016. We rebuilt the app for modern Macs and restored the original recordings. He still wears the same bow tie.</p>
         <p><strong>Design and engineering by Nell Watson and David Garces.<br>QA by Filip Alimpić.</strong></p>
       </div>
     </section>
 
     <section class="final-cta section-shell" aria-labelledby="cta-title">
       <img src="/assets/app-icon-640.webp" srcset="/assets/app-icon-640.webp 640w, /assets/app-icon-1280.webp 1280w" sizes="148px" width="176" height="176" loading="lazy" alt="">
-      <h2 id="cta-title">Put tomorrow's you to bed.</h2>
-      <p>Available now for macOS 13 and later, completely free.</p>
+      <h2 id="cta-title">Shall we call it a night?</h2>
+      <p>Free for all. For macOS 13 and later.</p>
       <div class="hero-actions centred">
         <a class="button button-primary" href="https://apps.apple.com/gb/app/beddy-butler/id1197329062?mt=12" aria-label="Download free from the Mac App Store">Download free</a>
         <a class="button button-quiet" href="https://github.com/NellInc/beddybutlerpub">Explore the source</a>
@@ -327,7 +280,7 @@
     <p>© 2015–2026 Nell Watson Inc. Made for night owls with mornings ahead.</p>
   </footer>
   <script src="/assets/samples.js" defer></script>
-  <script src="/assets/explainer.js" defer></script>
-  <script src="/assets/avatar-rig/website.js" defer></script>
+  <script src="/assets/explainer.js?v=3" defer></script>
+  <script src="/assets/avatar-rig/website.js?v=4" defer></script>
 </body>
 </html>

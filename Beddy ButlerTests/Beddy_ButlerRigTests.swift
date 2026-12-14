@@ -12,6 +12,144 @@ private final class LiveFrameProbe: NSObject, @preconcurrency SKSceneDelegate {
 
 final class Beddy_ButlerRigTests: XCTestCase {
     @MainActor
+    func testFullFigureScaleAndGroundLineIgnoreTransparentMargins() throws {
+        let scene = ButlerMotionScene()
+        for size in [CGSize(width: 240, height: 400), CGSize(width: 144, height: 172)] {
+            scene.size = size
+            var heights: [CGFloat] = []
+            var soles: [CGFloat] = []
+            for personality in ButlerPersonality.allCases {
+                scene.configure(personality: personality, motionEnabled: false, contentMode: .fit, intensity: 1)
+                let sprite = try XCTUnwrap(scene.children.first as? SKSpriteNode)
+                let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(sprite.texture).cgImage())
+                let rows = (0..<bitmap.pixelsHigh).filter { row in
+                    (0..<bitmap.pixelsWide).contains { col in
+                        (bitmap.colorAt(x: col, y: row)?.alphaComponent ?? 0) > 0.19
+                    }
+                }
+                let top = try XCTUnwrap(rows.first)
+                let bottom = try XCTUnwrap(rows.last) + 1
+                let step = sprite.size.height / CGFloat(bitmap.pixelsHigh)
+                heights.append(CGFloat(bottom - top) * step)
+                soles.append(sprite.frame.maxY - CGFloat(bottom) * step)
+            }
+            XCTAssertLessThan(try XCTUnwrap(heights.max()) - XCTUnwrap(heights.min()), 2)
+            XCTAssertLessThan(try XCTUnwrap(soles.max()) - XCTUnwrap(soles.min()), 2)
+        }
+    }
+
+    @MainActor
+    func testZombieTrouserSeamNeverFoldsBackAcrossItself() throws {
+        let motion = try XCTUnwrap(ButlerArticulatedMotion.load(.zombie))
+        for i in 0..<motion.positions.count {
+            let index = i % motion.vertexCount
+            let point = motion.sourcePositions[index]
+            guard point.y < 0.34, point.x > 0.6, point.x < 0.85 else { continue }
+            XCTAssertGreaterThan(motion.positions[i + 1].x, motion.positions[i].x)
+        }
+    }
+
+    @MainActor
+    func testPortraitBlinksOnStationaryMeshAndRestoresOriginal() throws {
+        for personality in ButlerPersonality.allCases {
+            let scene = ButlerMotionScene()
+            scene.configure(personality: personality, motionEnabled: true, contentMode: .fit, intensity: 1)
+            let sprite = try XCTUnwrap(scene.children.first as? SKSpriteNode)
+            let original = try XCTUnwrap(sprite.texture)
+            let shader = try XCTUnwrap(sprite.shader)
+            let act = try XCTUnwrap(shader.uniformNamed("u_act"))
+            let view = SKView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+            view.presentScene(scene)
+            defer { view.presentScene(nil) }
+            var seen = Set<Int>()
+            scene.playingVoice = { personality }
+            for tick in 1...360 {
+                scene.applyPose(at: Double(tick) / 60)
+                let lid = act.vectorFloat4Value.x
+                seen.insert(lid > 0.74 ? 2 : (lid > 0.12 ? 1 : 0))
+            }
+            XCTAssertEqual(seen, [0, 1, 2])
+            XCTAssertGreaterThan(act.vectorFloat4Value.y, 0.99)
+            scene.playingVoice = { nil }
+            scene.applyPose(at: 0)
+            XCTAssertEqual(act.vectorFloat4Value.y, 0)
+            // Same body pose, lighting and eyes, only lid closure changes.
+            func readback(_ lid: Float) throws -> Data {
+                act.vectorFloat4Value = SIMD4(lid, 0, 0, 0)
+                let image = try XCTUnwrap(view.texture(from: sprite)).cgImage()
+                let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+                if let folder = ProcessInfo.processInfo.environment["BEDDY_PORTRAIT_PROOF_DIR"] {
+                    try data.write(
+                        to: URL(fileURLWithPath: folder).appendingPathComponent("\(personality.rawValue)-\(lid).png"))
+                }
+                return data
+            }
+            let open = try readback(0)
+            let closed = try readback(1)
+            XCTAssertNotEqual(open, closed, "Lid motion must change real rendered pixels")
+            scene.configure(personality: personality, motionEnabled: true, contentMode: .fit, intensity: 0)
+            XCTAssertNil(sprite.shader)
+            XCTAssertNil(sprite.warpGeometry)
+            XCTAssertTrue(sprite.texture === original)
+            scene.configure(personality: personality, motionEnabled: false, contentMode: .fit, intensity: 1)
+            XCTAssertNil(sprite.shader)
+            XCTAssertTrue(sprite.texture === original)
+        }
+    }
+
+    @MainActor
+    func testZombieTwoEyesAndGrin() throws {
+        let scene = ButlerMotionScene()
+        scene.configure(personality: .zombie, motionEnabled: true, contentMode: .fit, intensity: 1)
+        let node = try XCTUnwrap(scene.children.first as? SKSpriteNode)
+        let shader = try XCTUnwrap(node.shader)
+        let act = try XCTUnwrap(shader.uniformNamed("u_act"))
+        let extra = try XCTUnwrap(shader.uniformNamed("u_zombie"))
+        for speaking in [false, true] {
+            scene.playingVoice = { speaking ? .zombie : nil }
+            var closed = false
+            var reopened = false
+            for tick in 1...900 {
+                let frame = (speaking ? 900 : 0) + tick
+                scene.applyPose(at: Double(frame) / 60)
+                let face = act.vectorFloat4Value.x
+                let stalk = extra.vectorFloat2Value.x
+                XCTAssertEqual(face, stalk, "Zombie eyelids diverged at frame \(frame)")
+                if face > 0.74 { closed = true }
+                if closed && face < 0.12 { reopened = true }
+                if speaking && tick == 18 { XCTAssertEqual(extra.vectorFloat2Value.y, 1) }
+            }
+            XCTAssertTrue(reopened, "Expected a complete blink (speaking: \(speaking))")
+        }
+        scene.playingVoice = { nil }
+        scene.applyPose(at: 0)
+        XCTAssertEqual(extra.vectorFloat2Value, .zero)
+
+        // Hold the lighting and mesh fixed. Verify the two lids and grin independently.
+        let view = SKView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+        view.presentScene(scene)
+        defer { view.presentScene(nil) }
+        func render(_ name: String, _ face: Float, _ stalk: Float, _ grin: Float) throws -> Data {
+            act.vectorFloat4Value = SIMD4(face, 0, 0, 0)
+            extra.vectorFloat2Value = SIMD2(stalk, grin)
+            let image = try XCTUnwrap(view.texture(from: node)).cgImage()
+            let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            if let dir = ProcessInfo.processInfo.environment["BEDDY_PORTRAIT_PROOF_DIR"] {
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("zombie-\(name).png"))
+            }
+            return data
+        }
+        let rest = try render("rest", 0, 0, 0)
+        let face = try render("face", 1, 0, 0)
+        let stalk = try render("stalk", 0, 1, 0)
+        let half = try render("half", 0.5, 0.5, 0)
+        let closed = try render("closed", 1, 1, 0)
+        let grin = try render("grin", 0, 0, 1)
+        let both = try render("both", 1, 1, 1)
+        XCTAssertEqual(Set([rest, face, stalk, half, closed, grin, both]).count, 7)
+    }
+
+    @MainActor
     func testLiveAnimationTimingCapture() async throws {
         guard let directory = ProcessInfo.processInfo.environment["BEDDY_MOTION_PROOF_DIR"] else {
             throw XCTSkip("Opt-in live window timing capture requires BEDDY_MOTION_PROOF_DIR")
@@ -35,7 +173,14 @@ final class Beddy_ButlerRigTests: XCTestCase {
                 personality: personality, motionEnabled: true, isVisible: true,
                 contentMode: .fit, intensity: 1)
         }
-        window.makeKeyAndOrderFront(nil)
+        if ProcessInfo.processInfo.environment["BEDDY_BUTLER_RIG_CAPTURE"] == "1" {
+            // Capture mode keeps the live SpriteKit views updating even when occluded.
+            window.ignoresMouseEvents = true
+            window.alphaValue = 0
+            window.orderBack(nil)
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
         defer {
             for view in views { view.stopRendering() }
             window.close()
@@ -285,7 +430,7 @@ final class Beddy_ButlerRigTests: XCTestCase {
         XCTAssertFalse(view.isVisibilityPollingActive, "Polling must stay stopped while closed")
         XCTAssertTrue(view.isPaused, "Rendering must stay paused while closed")
 
-        window.orderFrontRegardless()
+        window.orderBack(nil)
         let pollingResumed = await waitUntil { view.isVisibilityPollingActive }
         XCTAssertTrue(pollingResumed, "Reopening must resume polling")
         let renderingResumed = await waitUntil { !view.isPaused }
@@ -332,16 +477,22 @@ final class Beddy_ButlerRigTests: XCTestCase {
 
     @MainActor
     private func makeRigWindow(motionEnabled: Bool) -> (NSWindow, ButlerMotionSKView) {
-        let window = NSWindow(
-            contentRect: NSRect(x: 200, y: 200, width: 320, height: 420),
-            styleMask: [.titled], backing: .buffered, defer: false)
+        // Exercise real window visibility without taking focus or covering the user's work.
+        let origin = NSScreen.main?.visibleFrame.origin ?? .zero
+        let window = NSPanel(
+            contentRect: NSRect(origin: origin, size: NSSize(width: 320, height: 420)),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.level = .floating
+        window.hidesOnDeactivate = false
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.alphaValue = 0.01
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
         let view = ButlerMotionSKView(frame: NSRect(x: 0, y: 0, width: 240, height: 320))
         window.contentView!.addSubview(view)
         view.configure(
             personality: .shy, motionEnabled: motionEnabled, isVisible: true, contentMode: .fit, intensity: 1)
-        window.orderFrontRegardless()
+        window.orderBack(nil)
         return (window, view)
     }
 

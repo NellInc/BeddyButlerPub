@@ -1,0 +1,40 @@
+{
+  "shy": {
+    "map": "shy-pvmap.png",
+    "mapSize": [
+      520,
+      384
+    ],
+    "sha256": "01b05bf877df719a586358957a1a6c934bcaec0f5452702ec423032686fbdb50",
+    "inputs": {
+      "Website/assets/shy-960.webp": "3baab67b9ef94f4adc1d3146c5fd90b1bc2c6fa0dbc6a136a032d35be119ddc5",
+      "Website/assets/avatar-rig/expression-atlas/shy-expression-strip.png": "6063e6e68403c69bf51bfd54679549fa563006e7956f61a12e03c2f259c03266",
+      "Website/assets/avatar-rig/expression-atlas/shy-behind-glove-patch.png": "c1d0f71c58501379d20cb85df95735504a0a407089563f4b03aa4f3eb48507c9",
+      "Website/assets/avatar-rig/expression-atlas/shy-foreground-glove.png": "383eb4f5202af79a556ecde7518cb84565d16c0330ff6635db3ee9736f1fb1d3"
+    }
+  },
+  "insistent": {
+    "map": "insistent-pvmap.png",
+    "mapSize": [
+      610,
+      384
+    ],
+    "sha256": "2aabafa12258e9ac62a7bc03c9809f8b7f4b34948c1696ac1aeeea240fcbf357",
+    "inputs": {
+      "Website/assets/insistent-960.webp": "c2bdec02f21ae45a81124b89d52d8a1c42def78cad8da7b9efd886e2dd89178f",
+      "Website/assets/avatar-rig/expression-atlas/insistent-expression-strip.png": "e86623f4daf231c54509bb5d93f1e33f14237041e390179a72c776711ac20534"
+    }
+  },
+  "zombie": {
+    "map": "zombie-pvmap.png",
+    "mapSize": [
+      566,
+      384
+    ],
+    "sha256": "6d6cb2e6c8ed0ae226dc9a54a5e33fba4c4c991806ab98e9a6ecac419231db98",
+    "inputs": {
+      "Website/assets/zombie-960.webp": "c28eff978df3d244af594ebe6ece9e89ceee564e2a14967bbd30d1ac6b9a9034",
+      "Website/assets/avatar-rig/expression-atlas/zombie-expression-strip.png": "61c2475bb395baad3e7ec382dfbde006a917cbd877e4bbc1fe1aa36aa5aea493"
+    }
+  }
+}

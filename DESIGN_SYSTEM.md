@@ -14,6 +14,8 @@ The shipped interface remains native SwiftUI. The canonical implementation is:
 
 The colour tokens are defined in `BeddyPalette` in `BeddyDesign.swift` and mirrored, except Night Lifted, Success, Danger, Orb Bottom, Orb Glyph, Card Eyebrow, and Schedule Time, in the `:root` block of `Website/assets/styles.css`: Night `#061126`, Night Deep `#030916`, Night Lifted `#07152C`, Ink `#F6F9FF`, Muted `#AEBBD0`, Faint `#7889A5` (`#8A9DB9` on the web for AA contrast on cards), Blue `#80C6FF`, Blue Bright `#A9DDFF`, Violet `#9EA9FF`, Warm `#F2B375`, Zombie `#A6D18A`, Success `#A6E2BE`, Danger `#F49292`, Glass `#0F1F3A` at 74% (62% on the web), Glass Strong `#0E1D36` at 90% (88% on the web), Line white at 12%, and Line Strong white at 20%.
 
+The website and app use system sans serif type, the original blue glass buttons and the rounded square app artwork. The three website portraits share a crown height and floor line based on the painted bounds of each master. The Mac’s Welcome and Nudges previews use the same characters in motion. Tonight shows a still portrait when a voice is scheduled.
+
 ## Artwork masters
 
 The 4K transparent character masters live in `Artwork Sources/Characters`. The 4K icon master lives in `Artwork Sources/AppIcon/beddy-butler-2026-master-4k.png`. App and website derivatives are generated from these masters rather than from older compressed exports.

@@ -526,6 +526,57 @@ def validate_llm_ui_smells(parsed_pages: dict[Path, PageParser]) -> list[str]:
     return errors
 
 
+def portrait_assets(rig: Path) -> set[Path]:
+    """Follow the manifest graph, including bake inputs. Unknown files still fail."""
+    from bake_portraits import digest, web_data
+
+    folder = rig / "expression-atlas"
+    master = folder / "nb3-expression-atlas.json"
+    packed = folder / "portraits.json"
+    used = {master, packed}
+    atlas = json.loads(master.read_text())
+    maps = json.loads(packed.read_text())
+    entries = atlas["personalities"]
+    if (atlas.get("dryRun") is not False or atlas["schemaVersion"] != 1
+            or atlas["frameOrder"] != ["rest", "half_blink", "closed_blink", "nudge"]
+            or set(entries) != {"shy", "insistent", "zombie"} or set(maps) != set(entries)):
+        raise ValueError("expected three production four-frame portraits")
+    for name, entry in entries.items():
+        detail = folder / f"{name}-expression-atlas.json"
+        if json.loads(detail.read_text()) != entry or entry["personality"] != name:
+            raise ValueError(f"{name} atlas metadata differs from the shared manifest")
+        used.add(detail)
+        strip = folder / f"{name}-expression-strip.png"
+        texture = folder / f"{name}-pvmap.png"
+        record = maps[name]
+        if (entry["stripImage"] != strip.name or record["map"] != texture.name
+                or entry["columns"] != 4 or entry["rows"] != 1
+                or entry["atlasSize"] != [4 * entry["cellSize"][0], entry["cellSize"][1]]):
+            raise ValueError(f"{name} registration mismatch")
+        inputs = [strip, rig.parent / f"{name}-960.webp"]
+        if name == "shy":
+            for key, filename in (("behindGlovePatch", "shy-behind-glove-patch.png"),
+                                  ("foregroundGlove", "shy-foreground-glove.png")):
+                if entry["shyLayers"][key]["image"] != filename:
+                    raise ValueError("wrong Shy occlusion map")
+                inputs.append(folder / filename)
+        for path, size in ((texture, record["mapSize"]), (strip, entry["atlasSize"])):
+            with path.open("rb") as f:
+                header = f.read(24)
+            if (header[:8] != b"\x89PNG\r\n\x1a\n" or list(struct.unpack(">II", header[16:])) != size
+                    or not 0 < size[1] <= 384):
+                raise ValueError(f"unexpected texture size: {path.name}")
+        if any(not is_inside_site(path.resolve()) for path in [*inputs, texture]):
+            raise ValueError("portrait resource escapes Website")
+        if (record["sha256"] != digest(texture) or
+                record["inputs"] != {p.relative_to(ROOT).as_posix(): digest(p) for p in inputs}):
+            raise ValueError(f"{name} portrait bake is stale")
+        used.update([texture, *inputs])
+    if (rig / "portrait-data.js").read_text() != web_data(entries, maps):
+        raise ValueError("WebGL and SpriteKit portrait sources differ; run Tools/bake_portraits.py")
+    return used
+
+
 def main() -> int:
     errors: list[str] = []
     expected_hidden_files = {
@@ -695,6 +746,10 @@ def main() -> int:
 
     assets_dir = (SITE / "assets").resolve()
     avatar_rig_dir = (assets_dir / "avatar-rig").resolve()
+    try:
+        referenced_assets.update(portrait_assets(avatar_rig_dir))
+    except (KeyError, ValueError, OSError, TypeError, IndexError, struct.error) as exc:
+        errors.append(f"Portrait assets: {exc}")
     for asset in sorted(assets_dir.iterdir()):
         if asset.is_dir():
             if asset.resolve() != avatar_rig_dir:

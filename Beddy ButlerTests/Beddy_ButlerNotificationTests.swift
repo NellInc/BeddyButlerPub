@@ -5,6 +5,54 @@ import XCTest
 
 @MainActor
 final class BeddyButlerNotificationTests: XCTestCase {
+    func testLaunchReconcilesPersistedAlertsWithoutWaitingForActivation() async {
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.updateNotificationAlertsEnabled(true)
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center, settings: settings)
+
+        center.completeNextStatus(.denied)
+        await settleMainActorTasks()
+
+        XCTAssertEqual(manager.authorizationState, .denied)
+        XCTAssertFalse(settings.notificationAlertsEnabled)
+    }
+
+    func testRefreshFromDuringPromptCannotOverrideGrant() async {
+        let settings = AppSettings(defaults: makeDefaults())
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center)
+        center.completeNextStatus(.notDetermined)
+        manager.setEnabled(true, settings: settings)
+        manager.refreshAuthorizationState(settings: settings)
+        center.completeNextRequest(granted: true)
+        await settleMainActorTasks()
+        center.completeNextStatus(.notDetermined)
+        await settleMainActorTasks()
+
+        XCTAssertEqual(manager.authorizationState, .authorized)
+        XCTAssertTrue(settings.notificationAlertsEnabled)
+    }
+
+    func testDeliveryErrorsRecoverAndCannotReturnAfterDisable() async {
+        let settings = AppSettings(defaults: makeDefaults())
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center)
+        center.nextAddError = CocoaError(.coderInvalidValue)
+        manager.deliverVisualNudge(count: 1, personality: nil)
+        await settleMainActorTasks()
+        XCTAssertNotNil(manager.lastError)
+        manager.deliverVisualNudge(count: 2, personality: nil)
+        await settleMainActorTasks()
+        XCTAssertNil(manager.lastError)
+
+        center.nextAddError = CocoaError(.coderInvalidValue)
+        manager.deliverVisualNudge(count: 3, personality: nil)
+        manager.setEnabled(false, settings: settings)
+        await settleMainActorTasks()
+        XCTAssertNil(manager.lastError)
+    }
+
     func testDeniedAuthorizationCanBecomeAllowedAtRuntime() async {
         let defaults = makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -79,6 +127,36 @@ final class BeddyButlerNotificationTests: XCTestCase {
         manager.handleNotificationAction("BEDDY_BUTLER_UNKNOWN_ACTION")
 
         XCTAssertEqual(events, ["acknowledge", "snooze", "pause", "open"])
+    }
+
+    func testAlertActionsStayWithinTheirOvernightWindow() throws {
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.completeOnboarding()
+        settings.updateStartSeconds(23 * 3600)
+        settings.updateBedSeconds(3600)
+        let manager = LocalNotificationManager(center: TestLocalNotificationCenter(), settings: settings)
+        var events: [String] = []
+        manager.onSnooze = { events.append("snooze") }
+        manager.onPause = { events.append("pause") }
+        manager.onAcknowledge = { events.append("acknowledge") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let date = DateComponents(year: 2026, month: 12, day: 14, hour: 23, minute: 30)
+        let delivery = try XCTUnwrap(calendar.date(from: date))
+        func respond(_ action: String, afterMinutes minutes: Int) {
+            manager.handleNotificationResponse(
+                action, deliveredAt: delivery,
+                now: delivery.addingTimeInterval(TimeInterval(minutes * 60)), calendar: calendar
+            )
+        }
+
+        for action in [LocalNotificationManager.pauseAction, LocalNotificationManager.snoozeAction] {
+            respond(action, afterMinutes: 60)
+            respond(action, afterMinutes: 90)
+            respond(action, afterMinutes: 1440)
+        }
+        respond(LocalNotificationManager.acknowledgeAction, afterMinutes: 1440)
+        XCTAssertEqual(events, ["pause", "snooze", "acknowledge"])
     }
 
     func testDeliverVisualNudgeBuildsSilentGroupedRequestsAndSurfacesErrors() async throws {

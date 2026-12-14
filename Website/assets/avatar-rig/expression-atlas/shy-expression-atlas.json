@@ -1,0 +1,222 @@
+{
+  "personality": "shy",
+  "canvasSize": [
+    960,
+    1417
+  ],
+  "headBox": [
+    435,
+    0,
+    710,
+    418
+  ],
+  "headJointIndex": 16,
+  "faceSourceBox": [
+    452,
+    186,
+    652,
+    366
+  ],
+  "normalizedFaceRect": {
+    "x": 0.470833,
+    "yTopLeft": 0.131263,
+    "yBottomLeft": 0.741708,
+    "width": 0.208333,
+    "height": 0.127029,
+    "centerOffsetX": 0.075,
+    "centerOffsetY": 0.305222
+  },
+  "stripImage": "shy-expression-strip.png",
+  "atlasSize": [
+    800,
+    180
+  ],
+  "cellSize": [
+    200,
+    180
+  ],
+  "columns": 4,
+  "rows": 1,
+  "expressionZOrder": 2,
+  "drawOrder": [
+    "base_mesh",
+    "behind_glove_patch",
+    "expression_strip",
+    "foreground_glove"
+  ],
+  "restFrameIndex": 0,
+  "frames": {
+    "rest": {
+      "index": 0,
+      "column": 0,
+      "row": 0,
+      "pixelRect": [
+        0,
+        0,
+        200,
+        180
+      ],
+      "uvTopLeft": {
+        "u0": 0.0,
+        "v0": 0.0,
+        "u1": 0.25,
+        "v1": 1.0,
+        "uOffset": 0.0,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "half_blink": {
+      "index": 1,
+      "column": 1,
+      "row": 0,
+      "pixelRect": [
+        200,
+        0,
+        200,
+        180
+      ],
+      "uvTopLeft": {
+        "u0": 0.25,
+        "v0": 0.0,
+        "u1": 0.5,
+        "v1": 1.0,
+        "uOffset": 0.25,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.25,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "closed_blink": {
+      "index": 2,
+      "column": 2,
+      "row": 0,
+      "pixelRect": [
+        400,
+        0,
+        200,
+        180
+      ],
+      "uvTopLeft": {
+        "u0": 0.5,
+        "v0": 0.0,
+        "u1": 0.75,
+        "v1": 1.0,
+        "uOffset": 0.5,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.5,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    },
+    "nudge": {
+      "index": 3,
+      "column": 3,
+      "row": 0,
+      "pixelRect": [
+        600,
+        0,
+        200,
+        180
+      ],
+      "uvTopLeft": {
+        "u0": 0.75,
+        "v0": 0.0,
+        "u1": 1.0,
+        "v1": 1.0,
+        "uOffset": 0.75,
+        "vOffset": 0.0,
+        "uScale": 0.25,
+        "vScale": 1.0
+      },
+      "skTextureRect": {
+        "x": 0.75,
+        "y": 0.0,
+        "width": 0.25,
+        "height": 1.0
+      }
+    }
+  },
+  "shyLayers": {
+    "behindGlovePatch": {
+      "image": "shy-behind-glove-patch.png",
+      "sourceBox": [
+        420,
+        275,
+        520,
+        455
+      ],
+      "normalizedSourceRect": {
+        "x": 0.4375,
+        "yTopLeft": 0.194072,
+        "yBottomLeft": 0.678899,
+        "width": 0.104167,
+        "height": 0.127029,
+        "centerOffsetX": -0.010417,
+        "centerOffsetY": 0.242414
+      },
+      "textureSize": [
+        100,
+        180
+      ],
+      "zOrder": 1,
+      "bindJoint": "head",
+      "bindJointIndices": [
+        16
+      ]
+    },
+    "foregroundGlove": {
+      "image": "shy-foreground-glove.png",
+      "sourceBox": [
+        340,
+        280,
+        480,
+        460
+      ],
+      "normalizedSourceRect": {
+        "x": 0.354167,
+        "yTopLeft": 0.197601,
+        "yBottomLeft": 0.675371,
+        "width": 0.145833,
+        "height": 0.127029,
+        "centerOffsetX": -0.072917,
+        "centerOffsetY": 0.238885
+      },
+      "textureSize": [
+        140,
+        180
+      ],
+      "zOrder": 3,
+      "bindJoint": "raised wrist",
+      "bindJointIndices": [
+        4,
+        8,
+        9,
+        10,
+        11,
+        18,
+        19,
+        20,
+        21
+      ]
+    }
+  }
+}

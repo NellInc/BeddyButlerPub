@@ -3,6 +3,9 @@ import SwiftUI
 
 @MainActor
 enum MenuBarIcon {
+    // The waiting moon has stars instead of the usual sleeping Zs.
+    nonisolated static let nudgeSymbol = "moon.stars.fill"
+
     enum State {
         case normal
         case muted
@@ -14,7 +17,7 @@ enum MenuBarIcon {
             switch state {
             case .normal: ("moon.zzz.fill", "moon.fill")
             case .muted: ("moon.zzz", "moon")
-            case .pendingVisualNudge: ("bell.badge.fill", "exclamationmark.circle.fill")
+            case .pendingVisualNudge: (nudgeSymbol, "moon.fill")
             }
         let baseImage =
             NSImage(systemSymbolName: symbols.primary, accessibilityDescription: "Beddy Butler")
@@ -136,7 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }()
     private lazy var audioPlayer = AudioPlayer()
     private lazy var notificationManager = LocalNotificationManager(
-        snoozeMinutes: settings.snoozeMinutes
+        snoozeMinutes: settings.snoozeMinutes,
+        settings: settings
     )
     private lazy var scheduler = ButlerTimer(
         settings: settings,
@@ -581,7 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let statusPresentation = menuStatusPresentation(for: eveningState)
         nextNudgeItem?.title = statusPresentation.menuTitle
 
-        switch settings.nudgeDelivery {
+        switch scheduler.previewDelivery ?? .visual {
         case .sound:
             previewItem?.title = settings.personality.sampleLabel
             previewItem?.toolTip = "Play a sample of the selected Butler voice"
@@ -592,7 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             previewItem?.title = "Preview Sound + Badge"
             previewItem?.toolTip = "Play a voice sample and show a menu bar badge preview"
         }
-        previewItem?.isEnabled = !scheduler.hasFinishedTonight
+        previewItem?.isEnabled = scheduler.previewDelivery != nil
         acknowledgeVisualItem?.isHidden = !scheduler.visualNudgePending
         snoozeItem?.title = "Snooze \(settings.snoozeMinutes) Minutes"
         snoozeItem?.toolTip = "Stay quiet for \(settings.snoozeMinutes) minutes, or until bedtime if sooner"
@@ -611,12 +615,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 ? "Resume bedtime reminders for tonight"
                 : "Pause reminders for the current or next bedtime window"
         }
-        muteItem?.isEnabled = settings.hasActivatedSchedule
+        muteItem?.isEnabled = settings.hasActivatedSchedule && (settings.isMuted() || scheduler.canPause)
         resumeItem?.isHidden = !(settings.isMuted() && scheduler.isSnoozed)
 
         if let button = statusItem?.button {
             button.image = MenuBarIcon.make(state: statusPresentation.iconState)
             button.setAccessibilityLabel(statusPresentation.accessibilityLabel)
+            if case .scheduled = eveningState {
+                button.setAccessibilityValue(statusPresentation.menuTitle)
+            } else {
+                button.setAccessibilityValue(nil)
+            }
             button.toolTip = statusPresentation.toolTip
         }
 
@@ -856,7 +865,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             return
         }
         loginItemManager.setEnabled(!loginItemManager.isEnabled)
-        if loginItemManager.state == .requiresApproval {
+        if let error = loginItemManager.lastError {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t change Open at Login"
+            alert.informativeText = error
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        } else if loginItemManager.state == .requiresApproval {
             loginItemManager.openSystemSettings()
         }
         refreshMenuState()

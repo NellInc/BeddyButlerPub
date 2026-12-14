@@ -199,7 +199,7 @@ class StoreScreenshotTests(unittest.TestCase):
         image = self.slide("06-free-and-private.png")
         icon = Image.open(
             TOOLS.parent
-            / "Artwork Sources/AppIcon/beddy-butler-2026-master-4k.png"
+            / "Artwork Sources/Rendered/beddy-butler-painted-icon.png"
         ).convert("RGB")
         icon = icon.resize((300, 300))
         outside = image.getpixel((170, 1100))

@@ -310,6 +310,51 @@ final class BeddyButlerTimerTests: XCTestCase {
         )
     }
 
+    func testSparseRotationFindsNextMatchingWeekdayOrStopsIfNoneCanMatch() throws {
+        let calendar = calendar()
+        let monday = date(2026, 7, 20, 0, calendar: calendar)
+        let calculator = ScheduleCalculator(calendar: calendar)
+        func rotation(weekday: Int, daysOff: Int) -> WeeklyBedtimeSchedule {
+            WeeklyBedtimeSchedule(
+                startSeconds: 21 * 3_600,
+                bedSeconds: 23 * 3_600,
+                activeWeekdays: [weekday],
+                alternateScheduleEnabled: true,
+                alternateWeekdays: [],
+                alternateStartSeconds: 0,
+                alternateBedSeconds: 0,
+                alternatePattern: .rotatingCycle,
+                rotationAnchorDate: monday,
+                rotationPrimaryDays: 1,
+                rotationAlternateDays: daysOff
+            )
+        }
+
+        // A 29-day cycle starts on Monday again only after seven rotations.
+        let afterBed = date(2026, 7, 20, 23, calendar: calendar)
+        let schedule = rotation(weekday: 2, daysOff: 28)
+        let next = try XCTUnwrap(calculator.nextNudge(after: afterBed, interval: 300, schedule: schedule))
+        let nextMonday = try XCTUnwrap(calendar.date(byAdding: .day, value: 203, to: monday))
+        XCTAssertEqual(next.fireDate, nextMonday.addingTimeInterval(21 * 3_600 + 300))
+        XCTAssertEqual(calculator.window(containingOrAfter: afterBed, schedule: schedule), next.window)
+
+        // A Monday-only rotation can never meet a Tuesday-only weekday filter.
+        XCTAssertNil(calculator.nextNudge(after: afterBed, interval: 300, schedule: rotation(weekday: 3, daysOff: 6)))
+    }
+
+    func testOneSecondWindowSchedulesBeforeExclusiveBedtime() throws {
+        let calendar = calendar()
+        let next = try XCTUnwrap(
+            ScheduleCalculator(calendar: calendar).nextNudge(
+                after: date(2026, 7, 21, 20, calendar: calendar),
+                interval: 60,
+                startSeconds: 21 * 3_600,
+                bedSeconds: 21 * 3_600 + 1
+            )
+        )
+        XCTAssertTrue(next.window.contains(next.fireDate))
+    }
+
     func testSelectedSundayUsesAlternateSchedule() throws {
         let calendar = calendar()
         let sunday = date(2026, 7, 26, 22, calendar: calendar)
@@ -812,7 +857,7 @@ final class BeddyButlerTimerTests: XCTestCase {
             currentCalendar.dateComponents([.day, .hour, .minute], from: nextNudge),
             DateComponents(day: 22, hour: 21, minute: 10)
         )
-        XCTAssertGreaterThan(nextNudge, try XCTUnwrap(settings.mutedUntil))
+        XCTAssertNil(settings.mutedUntil)
     }
 
     // MARK: - Scheduler integration
@@ -845,6 +890,49 @@ final class BeddyButlerTimerTests: XCTestCase {
             escalationProvider: { 2 },
             visualNotifier: notifier
         )
+    }
+
+    @MainActor
+    func testPauseRequiresAWindowAndAcceptsAnOverrideOnAnInactiveNight() throws {
+        let (settings, _) = try activatedSettings("PauseAvailability")
+        let clock = TestClock(date(2026, 7, 21, 20, calendar: .autoupdatingCurrent))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        XCTAssertTrue(scheduler.canPause)
+        XCTAssertFalse(scheduler.canSnooze)
+        settings.updateBedSeconds(settings.startSeconds)
+        XCTAssertFalse(scheduler.canPause)
+        settings.updateBedSeconds(23 * 3_600)
+        for weekday in 1...7 { settings.updateActiveWeekday(weekday, isActive: false) }
+        XCTAssertFalse(scheduler.canPause)
+
+        settings.enableTonightOverride(on: clock.now)
+        XCTAssertTrue(scheduler.canPause)
+        scheduler.muteForCurrentWindow()
+        XCTAssertTrue(settings.isMuted(at: clock.now))
+        scheduler.resumeNudges()
+        settings.clearTonightOverride()
+        XCTAssertFalse(scheduler.canPause)
+    }
+
+    @MainActor
+    func testProgressionPresentationRequiresRoomForAFirmerVoice() throws {
+        let (settings, _) = try activatedSettings("ProgressionPresentation")
+        settings.updateNudgeDelivery(.both)
+        settings.updateProgressiveMode(true)
+        settings.updateMaximumPersonality(.insistent)
+        settings.updatePersonality(.shy)
+        XCTAssertTrue(settings.canEscalateVoice)
+        settings.updatePersonality(.insistent)
+        XCTAssertFalse(settings.canEscalateVoice)
+        settings.updatePersonality(.zombie)
+        XCTAssertFalse(settings.canEscalateVoice)
+        settings.updatePersonality(.shy)
+        XCTAssertTrue(settings.canEscalateVoice)
+        settings.updateNudgeDelivery(.visual)
+        XCTAssertFalse(settings.canEscalateVoice)
+        XCTAssertTrue(settings.progressiveMode)
     }
 
     @MainActor
@@ -1272,6 +1360,128 @@ final class BeddyButlerTimerTests: XCTestCase {
     }
 
     @MainActor
+    func testAfterMidnightEditKeepsTheLogicalNightAndFollowingEvening() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let now = date(2026, 12, 15, 0, 30, calendar: cal)
+        for openedEarlier in [false, true] {
+            let (settings, defaults) = try activatedSettings("AfterMidnightEdit")
+            settings.updateStartSeconds(23 * 3600)
+            settings.updateBedSeconds(3600)
+            let opened = openedEarlier ? date(2026, 12, 14, 23, 30, calendar: cal) : now
+            settings.enableTonightOverride(on: opened)
+            let scheduler = makeScheduler(settings, clock: TestClock(now)) { _ in 600 }
+            defer { scheduler.invalidateTimers() }
+            if openedEarlier {
+                settings.updateTonightOverrideBedSeconds(7200)
+                settings.updateTonightOverrideStartSeconds(40 * 60, at: now)
+            } else {
+                settings.updateTonightOverrideStartSeconds(40 * 60)
+                settings.updateTonightOverrideBedSeconds(7200)
+            }
+            XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 0, 50, calendar: cal))
+            let saved = AppSettings(defaults: defaults)
+            let schedule = saved.weeklySchedule
+            let end = date(2026, 12, 15, 2, calendar: cal)
+            XCTAssertEqual(saved.tonightOverrideExpiryDate(), end)
+            let popover = try XCTUnwrap(
+                TonightPopoverView.schedulePresentation(
+                    at: now, hasFinishedTonight: false, finishedWindowEnd: nil, schedule: schedule,
+                    primaryName: "Regular", alternateName: "Alternate"))
+            XCTAssertEqual(popover.name, "Tonight’s adjustment")
+            XCTAssertEqual(popover.window.start, date(2026, 12, 15, 0, 40, calendar: cal))
+            XCTAssertEqual(popover.window.end, end)
+            let following = ScheduleCalculator().window(containingOrAfter: end, schedule: schedule)
+            XCTAssertEqual(following?.start, date(2026, 12, 15, 23, calendar: cal))
+            saved.clearExpiredTonightOverride(at: end)
+            XCTAssertNil(saved.tonightOverrideDate)
+        }
+    }
+
+    @MainActor
+    func testOvernightPreviewBeginsWithActiveAdjustmentThenTodaysRegularNight() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let now = date(2026, 12, 15, 0, 30, calendar: cal)
+        let (settings, _) = try activatedSettings("OvernightPreview")
+        settings.updateStartSeconds(23 * 3600)
+        settings.updateBedSeconds(3600)
+        settings.enableTonightOverride(on: now)
+        settings.updateTonightOverrideBedSeconds(7200)
+        let rows = (0..<7).map {
+            PreferencesView.scheduleDayPreview(
+                offset: $0, referenceDate: now, schedule: settings.weeklySchedule,
+                primaryName: "Regular", alternateName: "Alternate", locale: Locale(identifier: "en_GB"))
+        }
+        XCTAssertEqual(rows[0].selection, .oneNightOverride)
+        XCTAssertEqual(rows[0].compactRangeText, "23:00 → 02:00 +1d")
+        XCTAssertEqual(rows[1].selection, .primary)
+        XCTAssertEqual(rows[1].dayLabel, LocalizedScheduleText.shortDay(now, locale: Locale(identifier: "en_GB")))
+        XCTAssertEqual(Set(rows.map(\.dayLabel)).count, 7)
+    }
+
+    func testNudgeContinuesThroughOverlappingWindows() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let schedule = WeeklyBedtimeSchedule(
+            startSeconds: 22 * 3600, bedSeconds: 10 * 3600, activeWeekdays: [2, 3, 4],
+            alternateScheduleEnabled: true, alternateWeekdays: [3],
+            alternateStartSeconds: 8 * 3600, alternateBedSeconds: 12 * 3600)
+        let next = ScheduleCalculator(calendar: cal).nextNudge(
+            after: date(2026, 12, 15, 9, 50, calendar: cal), interval: 15 * 60, schedule: schedule)
+        XCTAssertEqual(next?.fireDate, date(2026, 12, 15, 10, 5, calendar: cal))
+        XCTAssertEqual(next?.window.end, date(2026, 12, 15, 12, calendar: cal))
+    }
+
+    @MainActor
+    func testWholeWindowMuteTracksItsOwnNightAndClearsWhenRemoved() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let (settings, defaults) = try activatedSettings("MovedPause")
+        let clock = TestClock(date(2026, 12, 14, 20, calendar: cal))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+        scheduler.muteForCurrentWindow()
+        settings.updateStartSeconds(23 * 3600 + 15 * 60)
+        settings.updateBedSeconds(30 * 60)
+        XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 0, 30, calendar: cal))
+        XCTAssertGreaterThan(try XCTUnwrap(scheduler.nextNudge), date(2026, 12, 15, 23, calendar: cal))
+        settings.updateActiveWeekday(2, isActive: false)
+        XCTAssertNil(settings.mutedUntil)
+        XCTAssertNil(AppSettings(defaults: defaults).mutedUntil)
+    }
+
+    @MainActor
+    func testFinishExpiresWhenBedtimeMovesIntoPastAndPreviewsRespectDelivery() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let (settings, defaults) = try activatedSettings("MovedFinish")
+        let clock = TestClock(date(2026, 12, 14, 22, calendar: cal))
+        let audio = RecordingAudioPlayer()
+        let scheduler = makeScheduler(settings, clock: clock, audio: audio)
+        defer { scheduler.invalidateTimers() }
+        scheduler.snooze(minutes: 15)
+        let snoozedAt = clock.now
+        clock.now = snoozedAt.addingTimeInterval(900)
+        XCTAssertEqual(scheduler.eveningState(at: snoozedAt), .snoozed(until: clock.now))
+        clock.now = snoozedAt
+        XCTAssertEqual(
+            scheduler.eveningState(at: clock.now.addingTimeInterval(900)),
+            .scheduled(nextNudge: try XCTUnwrap(scheduler.nextNudge), personality: .shy))
+        scheduler.finishTonight()
+        XCTAssertTrue(scheduler.hasFinishedTonight)
+        if case .finishedTonight = scheduler.eveningState(at: clock.now.addingTimeInterval(3600)) {
+            XCTFail("Finish must expire at the supplied reference time")
+        }
+        for mode in NudgeDelivery.allCases {
+            settings.updateNudgeDelivery(mode)
+            XCTAssertEqual(scheduler.previewDelivery, mode.includesSound ? .sound : nil)
+            scheduler.previewSelectedNudge()
+            XCTAssertFalse(scheduler.visualNudgePending)
+        }
+        XCTAssertEqual(audio.playCount, 2)
+        settings.updateBedSeconds(21 * 3600 + 45 * 60)
+        XCTAssertFalse(scheduler.hasFinishedTonight)
+        XCTAssertNil(settings.mutedUntil)
+        XCTAssertNil(AppSettings(defaults: defaults).finishedWindowEnd)
+    }
+
+    @MainActor
     func testFinishAndPauseFollowALaterBedtime() throws {
         let calendar = Calendar.autoupdatingCurrent
         for finishes in [true, false] {
@@ -1684,5 +1894,159 @@ final class BeddyButlerTimerTests: XCTestCase {
             settings.updateActiveWeekday(day, isActive: false)
         }
         XCTAssertEqual(scheduler.eveningState, .noSchedule)
+    }
+
+    @MainActor
+    func testPreMidnightEditToPostMidnightOverrideResolvesToTonightInBothOrders() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let mon2330 = date(2026, 12, 14, 23, 30, calendar: cal)
+        for bedFirst in [false, true] {
+            let (settings, defaults) = try activatedSettings("PreMidnightToPostMidnight")
+            settings.updateStartSeconds(23 * 3_600)
+            settings.updateBedSeconds(3_600)
+            let scheduler = makeScheduler(settings, clock: TestClock(mon2330)) { _ in 600 }
+            defer { scheduler.invalidateTimers() }
+
+            settings.enableTonightOverride(on: mon2330, calendar: cal)
+            if bedFirst {
+                settings.updateTonightOverrideBedSeconds(2 * 3_600, at: mon2330)
+                settings.updateTonightOverrideStartSeconds(40 * 60, at: mon2330)
+            } else {
+                settings.updateTonightOverrideStartSeconds(40 * 60, at: mon2330)
+                settings.updateTonightOverrideBedSeconds(2 * 3_600, at: mon2330)
+            }
+
+            let window = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).window(containingOrAfter: mon2330, schedule: settings.weeklySchedule)
+            )
+            XCTAssertEqual(window.start, date(2026, 12, 15, 0, 40, calendar: cal))
+            XCTAssertEqual(window.end, date(2026, 12, 15, 2, 0, calendar: cal))
+            XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 0, 50, calendar: cal))
+            XCTAssertEqual(AppSettings(defaults: defaults).weeklySchedule.oneNightOverride?.startsNextDay, true)
+        }
+    }
+
+    @MainActor
+    func testPostMidnightOverrideSurvivesMidEditEqualTimesAndDoesNotShiftEveningHoursToNextNight() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let tue0030 = date(2026, 12, 15, 0, 30, calendar: cal)
+        let tue0115 = date(2026, 12, 15, 1, 15, calendar: cal)
+        let (settings, _) = try activatedSettings("PostMidnightEqualAndEvening")
+        settings.updateStartSeconds(23 * 3_600)
+        settings.updateBedSeconds(3_600)
+        let clock = TestClock(tue0030)
+        let scheduler = makeScheduler(settings, clock: clock) { _ in 600 }
+        defer { scheduler.invalidateTimers() }
+
+        settings.enableTonightOverride(on: tue0030, calendar: cal)
+        settings.updateTonightOverrideBedSeconds(2 * 3_600, at: tue0030)
+
+        // Past regular 01:00 bedtime, momentarily matching Start == Bed == 02:00 must not clear mid-edit.
+        clock.now = tue0115
+        settings.updateTonightOverrideStartSeconds(2 * 3_600, at: tue0115)
+        XCTAssertNotNil(settings.tonightOverrideDate)
+        settings.updateTonightOverrideBedSeconds(3 * 3_600, at: tue0115)
+        XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 2, 10, calendar: cal))
+
+        // Editing back to late-evening hours (23:30–23:50) must stay on Monday, not collide with Tuesday night.
+        clock.now = tue0030
+        settings.updateTonightOverrideStartSeconds(23 * 3_600 + 30 * 60, at: tue0030)
+        settings.updateTonightOverrideBedSeconds(23 * 3_600 + 50 * 60, at: tue0030)
+        let monWindow = ScheduleCalculator(calendar: cal).window(
+            on: date(2026, 12, 14, 0, 0, calendar: cal),
+            schedule: settings.weeklySchedule
+        )
+        XCTAssertEqual(monWindow?.start, date(2026, 12, 14, 23, 30, calendar: cal))
+        XCTAssertEqual(monWindow?.end, date(2026, 12, 14, 23, 50, calendar: cal))
+    }
+
+    @MainActor
+    func testOverlappingWindowsSupportSnoozePauseFinishAndPendingNudgePreservation() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let (settings, _) = try activatedSettings("OverlapActions")
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(10 * 3_600)
+        settings.updateAlternateScheduleEnabled(true)
+        for weekday in 1...7 {
+            settings.updateAlternateScheduleWeekday(weekday, isSelected: weekday == 3)
+        }
+        settings.updateAlternateStartSeconds(8 * 3_600)
+        settings.updateAlternateBedSeconds(12 * 3_600)
+        settings.updateFrequencyMinutes(15)
+
+        let tue0950 = date(2026, 12, 15, 9, 50, calendar: cal)
+        var draws = 0
+        let scheduler = makeScheduler(settings, clock: TestClock(tue0950)) { _ in
+            draws += 1
+            return 900 + Double(draws) * 10
+        }
+        defer { scheduler.invalidateTimers() }
+
+        let initialNudge = try XCTUnwrap(scheduler.nextNudge)
+        let drawsBeforeVolume = draws
+        settings.updateVoiceVolume(0.5)
+        XCTAssertEqual(scheduler.nextNudge, initialNudge)
+        XCTAssertEqual(draws, drawsBeforeVolume)
+
+        scheduler.snooze(minutes: 30)
+        XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 10, 20, calendar: cal))
+        XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 10, 20, calendar: cal))
+        XCTAssertTrue(scheduler.isSnoozed)
+        scheduler.resumeNudges()
+
+        scheduler.muteForCurrentWindow()
+        XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 12, 0, calendar: cal))
+        XCTAssertGreaterThan(try XCTUnwrap(scheduler.nextNudge), date(2026, 12, 15, 22, 0, calendar: cal))
+        scheduler.resumeNudges()
+
+        scheduler.finishTonight()
+        XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 12, 0, calendar: cal))
+        XCTAssertGreaterThan(try XCTUnwrap(scheduler.nextNudge), date(2026, 12, 15, 22, 0, calendar: cal))
+    }
+
+    @MainActor
+    func testMidEditEqualTimesPreservesPauseAndFinishAndShortSnoozeTracksWindowChanges() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let mon2200 = date(2026, 12, 14, 22, 0, calendar: cal)
+        for isFinish in [false, true] {
+            let (settings, _) = try activatedSettings("MidEditEqualMute")
+            settings.updateNudgeDelivery(.visual)
+            let scheduler = makeScheduler(settings, clock: TestClock(mon2200))
+            defer { scheduler.invalidateTimers() }
+            if isFinish {
+                scheduler.deliverNudge()
+                scheduler.deliverNudge()
+                scheduler.finishTonight()
+            } else {
+                scheduler.muteForCurrentWindow()
+            }
+            settings.updateStartSeconds(23 * 3_600)
+            settings.updateBedSeconds(30 * 60)
+            XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 0, 30, calendar: cal))
+            XCTAssertEqual(scheduler.hasFinishedTonight, isFinish)
+            if isFinish {
+                scheduler.undoFinishTonight()
+                XCTAssertEqual(scheduler.pendingVisualNudgeCount, 2)
+            }
+        }
+
+        let (settings, _) = try activatedSettings("ShortSnoozeWindowEdits")
+        let scheduler = makeScheduler(settings, clock: TestClock(mon2200))
+        defer { scheduler.invalidateTimers() }
+
+        scheduler.snooze(minutes: 30)
+        settings.updateActiveWeekday(2, isActive: false)
+        XCTAssertNil(settings.mutedUntil)
+        settings.updateActiveWeekday(2, isActive: true)
+
+        scheduler.snooze(minutes: 30)
+        settings.updateBedSeconds(21 * 3_600 + 45 * 60)
+        XCTAssertNil(settings.mutedUntil)
+        settings.updateBedSeconds(23 * 3_600)
+
+        scheduler.snooze(minutes: 30)
+        settings.updateBedSeconds(22 * 3_600 + 15 * 60)
+        XCTAssertEqual(settings.mutedUntil, date(2026, 12, 14, 22, 15, calendar: cal))
+        XCTAssertTrue(settings.mutesWholeWindow)
     }
 }

@@ -3,6 +3,7 @@ import Foundation
 import OSLog
 
 struct BedtimeWindow: Equatable, Sendable {
+    let anchorDay: Date
     let start: Date
     let end: Date
 
@@ -46,6 +47,8 @@ struct OneNightScheduleOverride: Equatable, Sendable {
     let anchorDate: Date
     let startSeconds: Int
     let bedSeconds: Int
+    // An adjustment can move entirely past midnight while still replacing the previous night.
+    var startsNextDay = false
 }
 
 enum BedtimeScheduleSelection: Equatable, Sendable {
@@ -183,6 +186,28 @@ struct ScheduleCalculator: Sendable {
             .first { $0.contains(date) || $0.start > date }
     }
 
+    /// The contiguous active span covering `date` (merging strictly overlapping active windows),
+    /// or `nil` when `date` is outside every configured window.
+    func activeSpan(
+        containing date: Date,
+        schedule: WeeklyBedtimeSchedule
+    ) -> BedtimeWindow? {
+        let all = windows(around: date, schedule: schedule)
+        let active = all.filter { $0.contains(date) }
+        guard let first = active.first else { return nil }
+        var end = first.end
+        var endAnchor = first.anchorDay
+        for window in active where window.end > end {
+            end = window.end
+            endAnchor = window.anchorDay
+        }
+        for window in all where window.start < end && window.end > end {
+            end = window.end
+            endAnchor = window.anchorDay
+        }
+        return BedtimeWindow(anchorDay: endAnchor, start: first.start, end: end)
+    }
+
     func nextNudge(
         after date: Date,
         interval: TimeInterval,
@@ -204,18 +229,16 @@ struct ScheduleCalculator: Sendable {
         let safeInterval = max(interval, 1)
         let candidateWindows = windows(around: date, schedule: schedule)
 
-        if let activeWindow = candidateWindows.first(where: { $0.contains(date) }) {
-            let candidate = date.addingTimeInterval(safeInterval)
-            if candidate < activeWindow.end {
-                return ScheduledNudge(fireDate: candidate, window: activeWindow)
-            }
+        let candidate = date.addingTimeInterval(safeInterval)
+        if let window = candidateWindows.first(where: { $0.contains(date) && $0.contains(candidate) }) {
+            return ScheduledNudge(fireDate: candidate, window: window)
         }
 
         guard let futureWindow = candidateWindows.first(where: { $0.start > date }) else {
             return nil
         }
 
-        let delay = min(safeInterval, max(futureWindow.duration / 2, 1))
+        let delay = min(safeInterval, futureWindow.duration / 2)
         return ScheduledNudge(
             fireDate: futureWindow.start.addingTimeInterval(delay),
             window: futureWindow
@@ -237,30 +260,53 @@ struct ScheduleCalculator: Sendable {
     ) -> [BedtimeWindow] {
         let startOfReferenceDay = calendar.startOfDay(for: date)
 
-        return (-1...8).compactMap { dayOffset in
+        // A rotating schedule can leave just one weekday usable every several cycles.
+        // Weekdays and the rotation realign after their least common multiple. Allow
+        // a second pass for a night suppressed by an override or a DST gap.
+        var period = 7
+        if schedule.alternateScheduleEnabled, schedule.alternatePattern == .rotatingCycle,
+            !schedule.activeWeekdays.isEmpty,
+            (schedule.startSeconds == schedule.bedSeconds)
+                != (schedule.alternateStartSeconds == schedule.alternateBedSeconds)
+        {
+            let cycle = schedule.rotationPrimaryDays + schedule.rotationAlternateDays
+            period = cycle.isMultiple(of: 7) ? cycle : 7 * cycle
+        }
+
+        var candidates: [BedtimeWindow] = []
+        for dayOffset in -1...(2 * period) {
             guard
                 let anchorDay = calendar.date(
                     byAdding: .day,
                     value: dayOffset,
                     to: startOfReferenceDay
-                )
+                ),
+                let candidate = window(on: anchorDay, schedule: schedule),
+                candidate.end > date
             else {
-                return nil
+                continue
             }
-            return window(on: anchorDay, schedule: schedule)
+            candidates.append(candidate)
+            // A shifted override and the following regular window can start on the same day.
+            if candidate.start > date, calendar.isDate(candidate.start, inSameDayAs: anchorDay) { break }
         }
-        .sorted { $0.start < $1.start }
+        return candidates.sorted { $0.start < $1.start }
     }
 
     func window(
         on anchorDay: Date,
         schedule: WeeklyBedtimeSchedule
     ) -> BedtimeWindow? {
+        let anchorDay = calendar.startOfDay(for: anchorDay)
+        let shifted =
+            schedule.selection(for: anchorDay, calendar: calendar) == .oneNightOverride
+            && schedule.oneNightOverride?.startsNextDay == true
         guard
+            let startDay = shifted ? calendar.date(byAdding: .day, value: 1, to: anchorDay) : anchorDay,
             let times = schedule.times(for: anchorDay, calendar: calendar),
             // Equal begin and bed times are not a 24-hour window; that night has no window.
             times.bed != times.start,
-            let start = wallClockDate(seconds: times.start, on: anchorDay)
+            let start = wallClockDate(seconds: times.start, on: startDay)
         else {
             return nil
         }
@@ -268,14 +314,14 @@ struct ScheduleCalculator: Sendable {
         let crossesMidnight = times.bed < times.start
         guard
             let endDay = crossesMidnight
-                ? calendar.date(byAdding: .day, value: 1, to: anchorDay)
-                : anchorDay,
+                ? calendar.date(byAdding: .day, value: 1, to: startDay)
+                : startDay,
             let end = wallClockDate(seconds: times.bed, on: endDay)
         else {
             return nil
         }
         if end > start {
-            return BedtimeWindow(start: start, end: end)
+            return BedtimeWindow(anchorDay: anchorDay, start: start, end: end)
         }
 
         // A begin time inside a spring-forward gap is pushed forward by the whole gap,
@@ -283,7 +329,7 @@ struct ScheduleCalculator: Sendable {
         guard
             let gapStart = WallClockDateResolver.date(
                 seconds: times.start,
-                on: anchorDay,
+                on: startDay,
                 calendar: calendar,
                 matchingPolicy: .nextTime
             ),
@@ -291,7 +337,7 @@ struct ScheduleCalculator: Sendable {
         else {
             return nil
         }
-        return BedtimeWindow(start: gapStart, end: end)
+        return BedtimeWindow(anchorDay: anchorDay, start: gapStart, end: end)
     }
 
     private func wallClockDate(seconds: Int, on day: Date) -> Date? {
@@ -365,6 +411,8 @@ final class ButlerTimer: NSObject, ObservableObject {
         category: "scheduler"
     )
     private let settings: AppSettings
+    var playingPersonality: ButlerPersonality? { audioPlayer.playingPersonality }
+
     private let audioPlayer: any AudioPlaying
     private let now: () -> Date
     private let intervalProvider: (ClosedRange<TimeInterval>) -> TimeInterval
@@ -375,6 +423,7 @@ final class ButlerTimer: NSObject, ObservableObject {
     private var progressionWindowStart: Date?
     private var scheduledWindow: BedtimeWindow?
     private var scheduledMutedUntil: Date?
+    private var mutedWindowDay: LocalCalendarDate?
     private(set) var timer: Timer?
     /// Fires at the next window start, window end or pause end so clock-dependent UI refreshes.
     private(set) var boundaryTimer: Timer?
@@ -384,11 +433,24 @@ final class ButlerTimer: NSObject, ObservableObject {
         return activeWindow(at: now()) != nil
     }
 
+    // Unlike Snooze, Pause can also apply to the next scheduled window.
+    var canPause: Bool {
+        settings.hasActivatedSchedule && !hasFinishedTonight && pauseWindow != nil
+    }
+
+    private var pauseWindow: BedtimeWindow? {
+        let currentDate = now()
+        let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
+        return calculator.activeSpan(containing: currentDate, schedule: settings.weeklySchedule)
+            ?? calculator.window(containingOrAfter: currentDate, schedule: settings.weeklySchedule)
+    }
+
     /// A short snooze inside tonight's window. A whole-night pause, or a snooze that
     /// reaches bedtime, counts as paused instead.
-    var isSnoozed: Bool {
-        let currentDate = now()
-        guard settings.hasActivatedSchedule, settings.isMuted(at: currentDate), !hasFinishedTonight,
+    var isSnoozed: Bool { isSnoozed(at: now()) }
+
+    private func isSnoozed(at currentDate: Date) -> Bool {
+        guard settings.hasActivatedSchedule, settings.isMuted(at: currentDate), !hasFinishedTonight(at: currentDate),
             let mutedUntil = settings.mutedUntil,
             let window = activeWindow(at: currentDate)
         else {
@@ -397,9 +459,17 @@ final class ButlerTimer: NSObject, ObservableObject {
         return mutedUntil < window.end
     }
 
-    var hasFinishedTonight: Bool {
+    var hasFinishedTonight: Bool { hasFinishedTonight(at: now()) }
+
+    private func hasFinishedTonight(at date: Date) -> Bool {
         settings.finishedWindowEnd == settings.mutedUntil && settings.finishedWindowEnd != nil
-            && settings.isMuted(at: now())
+            && settings.isMuted(at: date)
+    }
+
+    /// A voice sample is still available after finishing; a badge would reopen the night.
+    var previewDelivery: NudgeDelivery? {
+        guard hasFinishedTonight else { return settings.nudgeDelivery }
+        return settings.nudgeDelivery.includesSound ? .sound : nil
     }
 
     var visualNudgePending: Bool { settings.pendingVisualNudgeCount > 0 }
@@ -410,7 +480,7 @@ final class ButlerTimer: NSObject, ObservableObject {
     }
 
     func eveningState(at referenceDate: Date) -> ButlerEveningState {
-        if hasFinishedTonight {
+        if hasFinishedTonight(at: referenceDate) {
             return .finishedTonight(nextNudge: nextNudge)
         }
         if visualNudgePending {
@@ -419,12 +489,12 @@ final class ButlerTimer: NSObject, ObservableObject {
                 count: pendingVisualNudgeCount,
                 nextNudge: nextNudge,
                 mutedUntil: activeMute,
-                isSnoozed: activeMute != nil && isSnoozed
+                isSnoozed: activeMute != nil && isSnoozed(at: referenceDate)
             )
         }
         guard settings.hasActivatedSchedule else { return .awaitingSetup }
         if let mutedUntil = settings.mutedUntil, settings.isMuted(at: referenceDate) {
-            return isSnoozed ? .snoozed(until: mutedUntil) : .paused(until: mutedUntil)
+            return isSnoozed(at: referenceDate) ? .snoozed(until: mutedUntil) : .paused(until: mutedUntil)
         }
         if let nextNudge {
             return .scheduled(nextNudge: nextNudge, personality: nextPersonality)
@@ -486,6 +556,7 @@ final class ButlerTimer: NSObject, ObservableObject {
         settings.clearExpiredMute(at: currentDate)
         if wasMuted, settings.mutedUntil == nil {
             scheduledMutedUntil = nil
+            mutedWindowDay = nil
         }
         settings.clearExpiredTonightOverride(at: currentDate)
 
@@ -494,7 +565,7 @@ final class ButlerTimer: NSObject, ObservableObject {
         let intervalRange = ScheduleCalculator.intervalRange(
             frequencyMinutes: settings.frequencyMinutes
         )
-        followWidenedWindow(at: currentDate, calculator: calculator, schedule: schedule)
+        followMutedWindow(at: currentDate, calculator: calculator, schedule: schedule)
 
         let pendingNudge =
             preservingPendingNudge
@@ -611,20 +682,12 @@ final class ButlerTimer: NSObject, ObservableObject {
 
     func muteForCurrentWindow() {
         guard settings.hasActivatedSchedule else { return }
-        let currentDate = now()
         if hasFinishedTonight {
             lastEvent = "Good night."
             NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
             return
         }
-        let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
-
-        guard
-            let window = calculator.window(
-                containingOrAfter: currentDate,
-                schedule: settings.weeklySchedule
-            )
-        else {
+        guard let window = pauseWindow else {
             lastEvent = "No bedtime window is available to mute."
             NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
             return
@@ -696,7 +759,7 @@ final class ButlerTimer: NSObject, ObservableObject {
                 logger.error("Preview failed: \(error.localizedDescription, privacy: .public)")
             }
         }
-        if settings.nudgeDelivery.includesVisual, !hasFinishedTonight {
+        if previewDelivery?.includesVisual == true {
             recordVisualNudge(
                 personality: settings.nudgeDelivery.includesSound ? personality : nil,
                 preview: true
@@ -732,6 +795,7 @@ final class ButlerTimer: NSObject, ObservableObject {
         settings.clearExpiredMute(at: currentDate)
         if wasMuted, settings.mutedUntil == nil {
             scheduledMutedUntil = nil
+            mutedWindowDay = nil
         }
         settings.clearExpiredTonightOverride(at: currentDate)
         if settings.hasActivatedSchedule {
@@ -802,17 +866,10 @@ final class ButlerTimer: NSObject, ObservableObject {
     }
 
     private func activeWindow(at date: Date) -> BedtimeWindow? {
-        let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
-        guard
-            let window = calculator.window(
-                containingOrAfter: date,
-                schedule: settings.weeklySchedule
-            ),
-            window.contains(date)
-        else {
-            return nil
-        }
-        return window
+        ScheduleCalculator(calendar: .autoupdatingCurrent).activeSpan(
+            containing: date,
+            schedule: settings.weeklySchedule
+        )
     }
 
     private func reusablePendingNudge(
@@ -829,29 +886,75 @@ final class ButlerTimer: NSObject, ObservableObject {
             pendingDate <= max(currentDate, pendingWindow.start).addingTimeInterval(intervalRange.upperBound),
             settings.mutedUntil == nil,
             scheduledMutedUntil == nil,
-            calculator.window(containingOrAfter: currentDate, schedule: schedule) == pendingWindow
+            calculator.window(on: pendingWindow.anchorDay, schedule: schedule) == pendingWindow,
+            pendingWindow.contains(pendingDate),
+            pendingWindow.contains(currentDate)
+                || calculator.window(containingOrAfter: currentDate, schedule: schedule) == pendingWindow
         else {
             return nil
         }
         return ScheduledNudge(fireDate: pendingDate, window: pendingWindow)
     }
 
-    /// Keeps a whole-window pause or finish aligned with bedtime after bedtime moves later or earlier.
-    private func followWidenedWindow(
+    /// Remember the night being paused, even if its new start is later than its old end.
+    /// On relaunch the persisted schedule and mute still describe the same window.
+    private func followMutedWindow(
         at currentDate: Date,
         calculator: ScheduleCalculator,
         schedule: WeeklyBedtimeSchedule
     ) {
-        guard settings.mutesWholeWindow,
-            let mutedUntil = settings.mutedUntil,
-            mutedUntil > currentDate,
-            let window = calculator.window(containingOrAfter: currentDate, schedule: schedule),
-            window.start < mutedUntil,
-            window.end != mutedUntil
-        else {
+        let calendar = Calendar.autoupdatingCurrent
+        guard settings.mutesWholeWindow else {
+            mutedWindowDay = nil
+            guard let mutedUntil = settings.mutedUntil, mutedUntil > currentDate else { return }
+            if let active = calculator.activeSpan(containing: currentDate, schedule: schedule) {
+                if active.end <= mutedUntil {
+                    settings.clampSnoozeToWindowEnd(active.end)
+                    mutedWindowDay = LocalCalendarDate(date: active.anchorDay)
+                }
+                return
+            }
+            // Keep an in-progress equal-time edit from dropping a snooze before the second picker updates.
+            let today = calendar.startOfDay(for: currentDate)
+            let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
+            let hasMidEditEqualTimes = [today, yesterday].compactMap { $0 }.contains { day in
+                if let times = schedule.times(for: day, calendar: calendar) {
+                    return times.start == times.bed
+                }
+                return false
+            }
+            if !hasMidEditEqualTimes {
+                settings.clearMuteSilently()
+            }
             return
         }
-        settings.extendWholeWindowMute(until: window.end)
+        if mutedWindowDay == nil,
+            let window = calculator.activeSpan(containing: currentDate, schedule: schedule)
+                ?? calculator.window(containingOrAfter: currentDate, schedule: schedule),
+            window.end == settings.mutedUntil
+        {
+            mutedWindowDay = LocalCalendarDate(date: window.anchorDay)
+        }
+        guard let anchor = mutedWindowDay?.date() else { return }
+        guard let window = calculator.window(on: anchor, schedule: schedule) else {
+            // Do not discard Pause/Finish or stashed badges during a momentary equal-time edit.
+            if let times = schedule.times(for: anchor, calendar: calendar), times.start == times.bed {
+                return
+            }
+            settings.clearMuteSilently()
+            mutedWindowDay = nil
+            return
+        }
+        guard window.end > currentDate else {
+            settings.clearMuteSilently()
+            mutedWindowDay = nil
+            return
+        }
+        let targetEnd =
+            (window.contains(currentDate)
+                ? calculator.activeSpan(containing: currentDate, schedule: schedule)?.end
+                : nil) ?? window.end
+        settings.extendWholeWindowMute(until: targetEnd)
     }
 
     private func scheduleBoundaryRefresh(

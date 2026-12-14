@@ -7,6 +7,26 @@ enum ButlerRigContentMode {
     case upperBody
 }
 
+extension ButlerPersonality {
+    /// Top and sole rows in the 1024-pixel rig exports, excluding transparent padding.
+    /// Use the same visible height and ground line, with room for the widest gesture.
+    func fullFigure(in viewport: CGSize, aspect: CGFloat) -> CGRect {
+        let (crown, sole): (CGFloat, CGFloat) =
+            switch self {
+            case .shy: (43, 997)
+            case .insistent: (39, 1000)
+            case .zombie: (30, 1004)
+            }
+        let figureHeight = min(viewport.height * 0.86, viewport.width * 1.35)
+        let scale = figureHeight / (sole - crown)
+        let height = 1024 * scale
+        let width = height * aspect
+        return CGRect(
+            x: (viewport.width - width) / 2, y: (viewport.height - figureHeight) / 2 - crown * scale,
+            width: width, height: height)
+    }
+}
+
 /// Native playback of the approved articulated mesh, with original artwork at rest.
 struct ButlerRiggedView: NSViewRepresentable {
     let personality: ButlerPersonality
@@ -14,9 +34,11 @@ struct ButlerRiggedView: NSViewRepresentable {
     let isVisible: Bool
     let contentMode: ButlerRigContentMode
     let intensity: Float
+    var playingVoice: @MainActor () -> ButlerPersonality? = { nil }
 
     func makeNSView(context: Context) -> ButlerMotionSKView {
         let view = ButlerMotionSKView()
+        view.playingVoice = playingVoice
         view.configure(
             personality: personality,
             motionEnabled: motionEnabled,
@@ -28,6 +50,7 @@ struct ButlerRiggedView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ButlerMotionSKView, context: Context) {
+        nsView.playingVoice = playingVoice
         nsView.configure(
             personality: personality,
             motionEnabled: motionEnabled,
@@ -44,11 +67,16 @@ struct ButlerRiggedView: NSViewRepresentable {
 
 final class ButlerMotionSKView: SKView {
     private let motionScene = ButlerMotionScene()
+    var playingVoice: @MainActor () -> ButlerPersonality? {
+        get { motionScene.playingVoice }
+        set { motionScene.playingVoice = newValue }
+    }
     private let permitsOccludedRendering =
         ProcessInfo.processInfo.environment["BEDDY_BUTLER_CAPTURE_UI_DIR"] != nil
         || ProcessInfo.processInfo.environment["BEDDY_BUTLER_RIG_CAPTURE"] == "1"
     private var motionEnabled = true
     private var requestedVisibility = true
+    private var stopped = false
     private var renderGeneration = 0
     private weak var observedClipView: NSClipView?
     private weak var observedWindow: NSWindow?
@@ -82,6 +110,12 @@ final class ButlerMotionSKView: SKView {
         contentMode: ButlerRigContentMode,
         intensity: Float
     ) {
+        if stopped {
+            stopped = false
+            observeScrollVisibility()
+            observeWindowVisibility()
+            updateVisibilityTimer()
+        }
         if self.motionEnabled != motionEnabled || requestedVisibility != isVisible {
             needsStaticRender = true
         }
@@ -99,6 +133,7 @@ final class ButlerMotionSKView: SKView {
     }
 
     func stopRendering() {
+        stopped = true
         renderGeneration += 1
         visibilityTimer?.invalidate()
         visibilityTimer = nil
@@ -159,7 +194,7 @@ final class ButlerMotionSKView: SKView {
     private func updateVisibilityTimer() {
         visibilityTimer?.invalidate()
         visibilityTimer = nil
-        guard let window, window.isVisible,
+        guard !stopped, let window, window.isVisible,
             permitsOccludedRendering || window.occlusionState.contains(.visible)
         else { return }
         let timer = Timer(
@@ -216,7 +251,7 @@ final class ButlerMotionSKView: SKView {
     private func updateRenderingState() {
         renderGeneration += 1
         let generation = renderGeneration
-        guard window != nil else {
+        guard !stopped, window != nil else {
             isPaused = true
             return
         }
@@ -280,10 +315,12 @@ final class ButlerMotionSKView: SKView {
 }
 
 final class ButlerMotionScene: SKScene {
-    static let maximumTextureHeight = 384
+    nonisolated static let maximumTextureHeight = 384
     @MainActor private static var textureCache: [ButlerPersonality: (SKTexture, CGFloat)] = [:]
 
     var onDidFinishUpdate: (() -> Void)?
+    var playingVoice: @MainActor () -> ButlerPersonality? = { nil }
+    private(set) var portrait: ButlerPortrait?
 
     private var characterNode: SKSpriteNode?
     private var articulatedMotion: ButlerArticulatedMotion?
@@ -335,7 +372,7 @@ final class ButlerMotionScene: SKScene {
         contentMode requestedContentMode: ButlerRigContentMode,
         intensity requestedIntensity: Float
     ) -> Bool {
-        let clampedIntensity = min(max(requestedIntensity, 0), 1.25)
+        let clampedIntensity = requestedIntensity.isFinite ? min(max(requestedIntensity, 0), 1.25) : 0
         let personalityChanged = personality != requestedPersonality
         let motionChanged = motionEnabled != requestedMotionEnabled
         let intensityChanged = abs(intensity - clampedIntensity) > 0.001
@@ -357,6 +394,12 @@ final class ButlerMotionScene: SKScene {
         if motionChanged {
             lastUpdateTime = nil
         }
+        // Never freeze a half-faded previous personality when motion is disabled.
+        if !motionEnabled || intensity == 0 {
+            for child in children where child !== characterNode { child.removeFromParent() }
+            characterNode?.removeAllActions()
+            characterNode?.alpha = 1
+        }
         let changed = personalityChanged || motionChanged || intensityChanged || contentModeChanged
         if changed {
             applyCurrentPose()
@@ -365,7 +408,7 @@ final class ButlerMotionScene: SKScene {
     }
 
     func applyPose(at elapsedTime: TimeInterval) {
-        self.elapsedTime = max(elapsedTime, 0)
+        self.elapsedTime = elapsedTime.isFinite ? max(elapsedTime, 0) : 0
         applyCurrentPose()
     }
 
@@ -383,6 +426,7 @@ final class ButlerMotionScene: SKScene {
         }
 
         articulatedMotion = ButlerArticulatedMotion.load(personality)
+        portrait = ButlerPortrait(personality: personality)
         let newNode = SKSpriteNode(texture: texture)
         newNode.name = "animated-\(personality.rawValue)-butler"
         newNode.anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -479,16 +523,10 @@ final class ButlerMotionScene: SKScene {
         )
         switch contentMode {
         case .fit:
-            let heightForWidth = available.width / max(artworkAspect, 0.01)
-            if heightForWidth <= available.height {
-                characterNode.size = CGSize(width: available.width, height: heightForWidth)
-            } else {
-                characterNode.size = CGSize(
-                    width: available.height * artworkAspect,
-                    height: available.height
-                )
-            }
-            neutralPosition = CGPoint(x: size.width / 2, y: size.height / 2)
+            guard let personality else { return }
+            let frame = personality.fullFigure(in: size, aspect: artworkAspect)
+            characterNode.size = frame.size
+            neutralPosition = CGPoint(x: frame.midX, y: size.height - frame.midY)
         case .upperBody:
             let artworkWidth = available.width * 1.38
             let artworkHeight = artworkWidth / max(artworkAspect, 0.01)
@@ -503,6 +541,13 @@ final class ButlerMotionScene: SKScene {
 
     private func applyCurrentPose() {
         guard let characterNode, let personality else { return }
+        if motionEnabled && intensity > 0 {
+            portrait?.update(time: elapsedTime, speaking: playingVoice() == personality, intensity: intensity)
+            if characterNode.shader !== portrait?.shader { characterNode.shader = portrait?.shader }
+        } else {
+            characterNode.shader = nil
+            portrait?.reset()
+        }
         if let articulatedMotion {
             characterNode.position = neutralPosition
             characterNode.zRotation = 0

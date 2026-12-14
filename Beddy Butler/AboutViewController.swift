@@ -38,9 +38,20 @@ struct AboutBeddyButlerView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var copiedVersion = false
+    @State private var copyAttempt: UUID?
     @State private var hoveringVersion = false
 
     private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+
+    private var versionLabel: String {
+        guard copyAttempt != nil else { return ApplicationMetadata.versionDescription }
+        return copiedVersion ? "Copied version" : "Copy failed"
+    }
+
+    private var versionSymbol: String {
+        guard copyAttempt != nil else { return "doc.on.doc" }
+        return copiedVersion ? "checkmark" : "xmark"
+    }
 
     var body: some View {
         ZStack {
@@ -83,19 +94,19 @@ struct AboutBeddyButlerView: View {
 
                 Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(ApplicationMetadata.versionCopyText, forType: .string)
-                    copiedVersion = true
-                    AccessibilityAnnouncer.post("Copied \(ApplicationMetadata.versionCopyText).")
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(1.8))
-                        copiedVersion = false
-                    }
+                    copiedVersion = NSPasteboard.general.setString(
+                        ApplicationMetadata.versionCopyText, forType: .string
+                    )
+                    copyAttempt = UUID()
+                    AccessibilityAnnouncer.post(
+                        copiedVersion ? "Copied \(ApplicationMetadata.versionCopyText)." : "Couldn’t copy version."
+                    )
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: copiedVersion ? "checkmark" : "doc.on.doc")
+                        Image(systemName: versionSymbol)
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.blue)
-                        Text(copiedVersion ? "Copied version" : ApplicationMetadata.versionDescription)
+                        Text(versionLabel)
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.muted)
@@ -120,6 +131,13 @@ struct AboutBeddyButlerView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .task(id: copyAttempt) {
+                    guard copyAttempt != nil else { return }
+                    try? await Task.sleep(for: .seconds(1.8))
+                    guard !Task.isCancelled else { return }
+                    copyAttempt = nil
+                    copiedVersion = false
+                }
                 .onHover { hoveringVersion = $0 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: copiedVersion)
                 .help("Copy version and build number for support reports.")
