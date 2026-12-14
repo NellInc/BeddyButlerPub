@@ -585,18 +585,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         let statusPresentation = menuStatusPresentation(for: eveningState)
         nextNudgeItem?.title = statusPresentation.menuTitle
 
-        switch scheduler.previewDelivery ?? .visual {
-        case .sound:
-            previewItem?.title = settings.personality.sampleLabel
-            previewItem?.toolTip = "Play a sample of the selected Butler voice"
-        case .visual:
-            previewItem?.title = "Preview Visual Badge"
-            previewItem?.toolTip = "Show a preview of the persistent menu bar badge"
-        case .both:
-            previewItem?.title = "Preview Sound + Badge"
-            previewItem?.toolTip = "Play a voice sample and show a menu bar badge preview"
-        }
-        previewItem?.isEnabled = scheduler.previewDelivery != nil
+        let previewPresentation = Self.previewMenuPresentation(
+            delivery: scheduler.previewDelivery,
+            personality: settings.personality
+        )
+        previewItem?.title = previewPresentation.title
+        previewItem?.toolTip = previewPresentation.toolTip
+        previewItem?.isEnabled = previewPresentation.isEnabled
         acknowledgeVisualItem?.isHidden = !scheduler.visualNudgePending
         snoozeItem?.title = "Snooze \(settings.snoozeMinutes) Minutes"
         snoozeItem?.toolTip = "Stay quiet for \(settings.snoozeMinutes) minutes, or until bedtime if sooner"
@@ -639,6 +634,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             loginItemManager.state == .requiresApproval
             ? "Approval is required in System Settings"
             : nil
+    }
+
+    static func previewMenuPresentation(
+        delivery: NudgeDelivery?,
+        personality: ButlerPersonality
+    ) -> (title: String, toolTip: String, isEnabled: Bool) {
+        switch delivery {
+        case .sound:
+            return (
+                personality.sampleLabel,
+                "Play a sample of the selected Butler voice",
+                true
+            )
+        case .visual:
+            return (
+                "Preview Visual Badge",
+                "Show a preview of the persistent menu bar badge",
+                true
+            )
+        case .both:
+            return (
+                "Preview Sound + Badge",
+                "Play a voice sample and show a menu bar badge preview",
+                true
+            )
+        case nil:
+            return (
+                "Preview Visual Badge",
+                "You’ve finished for tonight. Undo finish to preview a badge.",
+                false
+            )
+        }
     }
 
     private func menuStatusPresentation(

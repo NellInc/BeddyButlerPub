@@ -13,7 +13,7 @@ extension View {
     }
 }
 
-private struct TonightPresentation {
+struct TonightPresentation {
     let panelTitle: String
     let statusTitle: String
     let statusColor: Color
@@ -30,7 +30,7 @@ private struct TonightPresentation {
         statusColor == BeddyPalette.faint ? BeddyPalette.muted : statusColor
     }
 
-    init(state: ButlerEveningState, delivery: NudgeDelivery) {
+    init(state: ButlerEveningState, delivery: NudgeDelivery, hasActivatedSchedule: Bool = true) {
         switch state {
         case .awaitingSetup:
             panelTitle = "Good evening."
@@ -55,13 +55,16 @@ private struct TonightPresentation {
             accent = BeddyPalette.violet
             orbColors = [Color(red: 196 / 255, green: 204 / 255, blue: 1), BeddyPalette.violet]
         case .visualNudgeWaiting(let count, _, _, _):
-            panelTitle = "A nudge is waiting"
-            statusTitle = "Waiting"
+            panelTitle = hasActivatedSchedule ? "A nudge is waiting" : "Badge preview waiting"
+            statusTitle = hasActivatedSchedule ? "Waiting" : "Badge preview"
             statusColor = BeddyPalette.warm
-            eyebrow = "NUDGE WAITING"
+            eyebrow = hasActivatedSchedule ? "NUDGE WAITING" : "BADGE PREVIEW"
             value = count == 1 ? "Ready" : "\(count) waiting"
             date = nil
-            detail = "Acknowledge to clear the moon badge."
+            detail =
+                hasActivatedSchedule
+                ? "Acknowledge to clear the moon badge."
+                : "Acknowledge to clear the preview moon badge."
             symbol = MenuBarIcon.nudgeSymbol
             accent = BeddyPalette.warm
             orbColors = [Color(red: 252 / 255, green: 212 / 255, blue: 158 / 255), BeddyPalette.warm]
@@ -157,8 +160,12 @@ struct TonightPopoverView: View {
     private var increasedContrast: Bool { contrast == .increased }
 
     var body: some View {
-        let state: ButlerEveningState = settings.hasActivatedSchedule ? scheduler.eveningState : .awaitingSetup
-        let presentation = TonightPresentation(state: state, delivery: settings.nudgeDelivery)
+        let state = scheduler.eveningState
+        let presentation = TonightPresentation(
+            state: state,
+            delivery: settings.nudgeDelivery,
+            hasActivatedSchedule: settings.hasActivatedSchedule
+        )
         ZStack {
             BeddyBackdrop()
 
@@ -185,11 +192,13 @@ struct TonightPopoverView: View {
                 }
                 if case .visualNudgeWaiting(_, let nextNudge, let mutedUntil, let isSnoozed) = state {
                     Text(
-                        mutedUntil.map {
-                            let verb = isSnoozed ? "snoozed" : "paused"
-                            return "Reminders \(verb) until \(LocalizedScheduleText.dayAndTime($0))"
-                        }
-                            ?? "Next nudge: \(nextNudge.map { LocalizedScheduleText.dayAndTime($0) } ?? "none scheduled")"
+                        !settings.hasActivatedSchedule
+                            ? "Not started yet — set up Beddy Butler when ready."
+                            : mutedUntil.map {
+                                let verb = isSnoozed ? "snoozed" : "paused"
+                                return "Reminders \(verb) until \(LocalizedScheduleText.dayAndTime($0))"
+                            }
+                                ?? "Next nudge: \(nextNudge.map { LocalizedScheduleText.dayAndTime($0) } ?? "none scheduled")"
                     )
                     .font(.callout)
                     .foregroundStyle(BeddyPalette.muted)
@@ -454,6 +463,7 @@ struct TonightPopoverView: View {
                 .help(
                     "Available during the bedtime window. Snooze stops at bedtime if the chosen duration would run past it."
                 )
+                .accessibilityLabel("Snooze \(settings.snoozeMinutes) minutes")
                 .accessibilityIdentifier("popover.snooze")
             }
 

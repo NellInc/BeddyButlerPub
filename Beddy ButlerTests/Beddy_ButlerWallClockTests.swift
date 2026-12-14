@@ -948,6 +948,266 @@ final class BeddyButlerWallClockTests: XCTestCase {
         XCTAssertEqual(newlineHeight, baselineHeight, accuracy: 1.0)
         XCTAssertEqual(longWideHeight, baselineHeight, accuracy: 1.0)
     }
+
+    func testDayAndTimeRespectsExplicitCalendarAndCachesSeparatelyByCalendarIdentifier() throws {
+        var gregUTC = Calendar(identifier: .gregorian)
+        gregUTC.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        var hebrewUTC = Calendar(identifier: .hebrew)
+        hebrewUTC.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let dec14 = try XCTUnwrap(
+            gregUTC.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 22, minute: 15))
+        )
+
+        let arDayAndTime = LocalizedScheduleText.dayAndTime(
+            dec14,
+            calendar: gregUTC,
+            locale: Locale(identifier: "ar_SA")
+        )
+        XCTAssertTrue(arDayAndTime.contains("ديسمبر"), "ar_SA + Gregorian must use Gregorian month: \(arDayAndTime)")
+        XCTAssertFalse(arDayAndTime.contains("رجب"), "ar_SA + Gregorian must not leak Hijri month: \(arDayAndTime)")
+
+        let faDayAndTime = LocalizedScheduleText.dayAndTime(
+            dec14,
+            calendar: gregUTC,
+            locale: Locale(identifier: "fa_IR")
+        )
+        XCTAssertTrue(faDayAndTime.contains("دسامبر"), "fa_IR + Gregorian must use Gregorian month: \(faDayAndTime)")
+        XCTAssertFalse(faDayAndTime.contains("آذر"), "fa_IR + Gregorian must not leak Persian month: \(faDayAndTime)")
+
+        let enGreg = LocalizedScheduleText.dayAndTime(
+            dec14,
+            calendar: gregUTC,
+            locale: Locale(identifier: "en_US")
+        )
+        let enHebrew = LocalizedScheduleText.dayAndTime(
+            dec14,
+            calendar: hebrewUTC,
+            locale: Locale(identifier: "en_US")
+        )
+        XCTAssertTrue(enGreg.contains("Dec"), enGreg)
+        XCTAssertTrue(enHebrew.contains("Tevet"), enHebrew)
+        XCTAssertNotEqual(enGreg, enHebrew)
+    }
+
+    func testRelativeTimeCacheReusesFormatterAndClearsOnLocaleChange() {
+        let cache = LocalizedScheduleText.FormatterCache(observeLocaleChanges: true)
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let future = now.addingTimeInterval(3_600)
+        let us = Locale(identifier: "en_US")
+        var builds = 0
+
+        let first = cache.relativeString(for: future, relativeTo: now, locale: us) { builds += 1 }
+        let second = cache.relativeString(for: future, relativeTo: now, locale: us) { builds += 1 }
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(builds, 1)
+
+        NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+        _ = cache.relativeString(for: future, relativeTo: now, locale: us) { builds += 1 }
+        XCTAssertEqual(builds, 2)
+    }
+
+    @MainActor
+    func testPreviewMenuPresentationUpdatesDisabledTooltipAfterFinishingTonight() {
+        let activeVisual = AppDelegate.previewMenuPresentation(delivery: .visual, personality: .shy)
+        XCTAssertTrue(activeVisual.isEnabled)
+        XCTAssertEqual(activeVisual.title, "Preview Visual Badge")
+        XCTAssertEqual(activeVisual.toolTip, "Show a preview of the persistent menu bar badge")
+
+        let disabledAfterFinish = AppDelegate.previewMenuPresentation(delivery: nil, personality: .shy)
+        XCTAssertFalse(disabledAfterFinish.isEnabled)
+        XCTAssertEqual(disabledAfterFinish.title, "Preview Visual Badge")
+        XCTAssertEqual(
+            disabledAfterFinish.toolTip,
+            "You’ve finished for tonight. Undo finish to preview a badge."
+        )
+    }
+
+    @MainActor
+    func testWeekdayChipsFitSingleLineInsideMinimumWidthSubCardAcrossRTLAndPersianLocales() {
+        for localeID in ["en_US", "de_DE", "ar_SA", "he_IL", "fa_IR"] {
+            var cal = Calendar(identifier: .gregorian)
+            cal.locale = Locale(identifier: localeID)
+            let symbols = cal.shortStandaloneWeekdaySymbols
+            let chipRow = BeddyChipFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(0..<7, id: \.self) { index in
+                    Button {
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "checkmark")
+                                .font(.caption2.weight(.bold))
+                            Text(symbols[index])
+                                .lineLimit(1)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 30)
+                    }
+                    .buttonStyle(BeddyWeekdayChipStyle(selected: true, tint: BeddyPalette.warm))
+                }
+            }
+            .frame(maxWidth: 528, alignment: .leading)
+            let host = NSHostingView(rootView: chipRow)
+            host.frame = NSRect(x: 0, y: 0, width: 528, height: 120)
+            host.layoutSubtreeIfNeeded()
+            let fit = host.fittingSize
+            XCTAssertLessThanOrEqual(
+                fit.width,
+                528.0,
+                "\(localeID) chips overflowed 528pt Alternate sub-card (\(fit.width)pt)"
+            )
+            XCTAssertLessThanOrEqual(
+                fit.height,
+                36.0,
+                "\(localeID) chips wrapped past a single line (\(fit.height)pt)"
+            )
+        }
+
+        // Verify ar_SA RTL Preferences NSDatePickers receive enough width for "١٠:٠٠ م" without clipping.
+        let defaults = makeIsolatedDefaults(prefix: "BeddyButlerRTLDatePickerWidth")
+        let settings = AppSettings(defaults: defaults)
+        settings.completeOnboarding()
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(23 * 3_600 + 45 * 60)
+        let scheduler = ButlerTimer(settings: settings, audioPlayer: SilentTestAudioPlayer())
+        defer { scheduler.invalidateTimers() }
+        let rtlView = PreferencesView(
+            settings: settings,
+            scheduler: scheduler,
+            loginItemManager: LoginItemManager(service: SilentTestLoginService()),
+            notificationManager: LocalNotificationManager(center: SilentTestNotificationCenter(), settings: settings),
+            captureAllSections: false
+        )
+        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.locale, Locale(identifier: "ar_SA"))
+        let rtlHost = NSHostingView(rootView: rtlView)
+        rtlHost.frame = NSRect(x: 0, y: 0, width: 640, height: 1_500)
+        rtlHost.layoutSubtreeIfNeeded()
+        func findDatePickers(in view: NSView) -> [NSDatePicker] {
+            var found: [NSDatePicker] = []
+            if let picker = view as? NSDatePicker { found.append(picker) }
+            for sub in view.subviews { found.append(contentsOf: findDatePickers(in: sub)) }
+            return found
+        }
+        let pickers = findDatePickers(in: rtlHost)
+        XCTAssertFalse(pickers.isEmpty)
+        for picker in pickers {
+            let aligned = picker.alignmentRect(forFrame: picker.frame)
+            XCTAssertGreaterThanOrEqual(aligned.width, 96.0, "ar_SA NSDatePicker too narrow: \(aligned)")
+            XCTAssertGreaterThanOrEqual(aligned.minX, 0, "ar_SA NSDatePicker shifted outside clip: \(aligned)")
+        }
+    }
+
+    @MainActor
+    func testAboutViewExposesHeadingAndTonightPopoverSnoozeUsesFullMinutesLabel() throws {
+        var axWarmup: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(getpid()),
+            kAXChildrenAttribute as CFString,
+            &axWarmup
+        )
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        func collectAXNodes(in panel: NSPanel) -> [(role: String, identifier: String, title: String, label: String)] {
+            var result: [(role: String, identifier: String, title: String, label: String)] = []
+            var queue: [AnyObject] = [panel]
+            var seen = Set<ObjectIdentifier>()
+            while !queue.isEmpty {
+                let obj = queue.removeFirst()
+                guard seen.insert(ObjectIdentifier(obj)).inserted else { continue }
+                result.append(
+                    (
+                        role: obj.accessibilityRole?()?.rawValue ?? "",
+                        identifier: obj.accessibilityIdentifier?() ?? "",
+                        title: obj.accessibilityTitle?() ?? "",
+                        label: obj.accessibilityLabel?() ?? ""
+                    ))
+                if let children = (obj as? NSWindow)?.accessibilityChildren() {
+                    queue.append(contentsOf: children.map { $0 as AnyObject })
+                }
+                if let view = obj as? NSView {
+                    if let children = view.accessibilityChildren() {
+                        queue.append(contentsOf: children.map { $0 as AnyObject })
+                    }
+                    queue.append(contentsOf: view.subviews)
+                } else if let children = obj.accessibilityChildren?() {
+                    queue.append(contentsOf: children.map { $0 as AnyObject })
+                }
+            }
+            return result
+        }
+
+        // 1. AboutBeddyButlerView exposes a semantic AXHeading on about.title.
+        do {
+            let size = NSSize(width: 520, height: 650)
+            let panel = NSPanel(
+                contentRect: NSRect(origin: NSScreen.main?.visibleFrame.origin ?? .zero, size: size),
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            panel.isReleasedWhenClosed = false
+            panel.ignoresMouseEvents = true
+            panel.alphaValue = 0.01
+            defer { panel.close() }
+            let host = NSHostingView(rootView: AboutBeddyButlerView())
+            host.frame = NSRect(origin: .zero, size: size)
+            panel.contentView = host
+            panel.orderBack(nil)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+            let nodes = collectAXNodes(in: panel)
+            XCTAssertTrue(
+                nodes.contains { $0.role == "AXHeading" && $0.identifier == "about.title" },
+                "About title must expose AXHeading for VoiceOver rotor navigation"
+            )
+        }
+
+        // 2. TonightPopoverView Snooze button speaks "Snooze 30 minutes" to VoiceOver.
+        do {
+            let defaults = makeIsolatedDefaults(prefix: "BeddyButlerPopoverSnoozeAX")
+            let settings = AppSettings(defaults: defaults)
+            settings.completeOnboarding()
+            let scheduler = ButlerTimer(settings: settings, audioPlayer: SilentTestAudioPlayer())
+            defer { scheduler.invalidateTimers() }
+            let view = TonightPopoverView(
+                settings: settings,
+                scheduler: scheduler,
+                staticCapture: true,
+                openPreferences: {},
+                openAbout: {},
+                preview: {},
+                acknowledge: {},
+                snooze: {},
+                finishTonight: {},
+                undoFinishTonight: {},
+                togglePause: {},
+                pauseTonight: {},
+                quit: {}
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            let host = NSHostingView(rootView: view)
+            let size = NSSize(width: 420, height: max(host.fittingSize.height, 400))
+            let panel = NSPanel(
+                contentRect: NSRect(origin: NSScreen.main?.visibleFrame.origin ?? .zero, size: size),
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            panel.isReleasedWhenClosed = false
+            panel.ignoresMouseEvents = true
+            panel.alphaValue = 0.01
+            defer { panel.close() }
+            host.frame = NSRect(origin: .zero, size: size)
+            panel.contentView = host
+            panel.orderBack(nil)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+            let nodes = collectAXNodes(in: panel)
+            let snoozeNode = try XCTUnwrap(nodes.first { $0.identifier == "popover.snooze" })
+            XCTAssertEqual(snoozeNode.label, "Snooze 30 minutes")
+        }
+    }
 }
 
 @MainActor

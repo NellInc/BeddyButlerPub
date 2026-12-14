@@ -18,6 +18,57 @@ final class BeddyButlerNotificationTests: XCTestCase {
         XCTAssertFalse(settings.notificationAlertsEnabled)
     }
 
+    func testLaunchReconcilesPersistedAlertsWhenNotDeterminedAndBlocksUnrequestedDelivery() async {
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.updateNotificationAlertsEnabled(true)
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center, settings: settings)
+
+        center.completeNextStatus(.notDetermined)
+        await settleMainActorTasks()
+
+        XCTAssertEqual(manager.authorizationState, .unknown)
+        XCTAssertFalse(settings.notificationAlertsEnabled)
+
+        // Direct delivery while .notDetermined must never call UNUserNotificationCenter.add.
+        manager.deliverVisualNudge(count: 1, personality: .shy)
+        XCTAssertTrue(center.addedRequests.isEmpty)
+
+        // User-initiated toggle still requests authorization and delivers once granted.
+        manager.setEnabled(true, settings: settings)
+        center.completeNextRequest(granted: true)
+        await settleMainActorTasks()
+        XCTAssertEqual(manager.authorizationState, .authorized)
+        XCTAssertTrue(settings.notificationAlertsEnabled)
+
+        manager.deliverVisualNudge(count: 1, personality: .shy)
+        XCTAssertEqual(center.addedRequests.count, 1)
+
+        // Revoking to .denied clears the flag and blocks direct delivery as well.
+        manager.refreshAuthorizationState(settings: settings)
+        center.completeNextStatus(.denied)
+        await settleMainActorTasks()
+        XCTAssertEqual(manager.authorizationState, .denied)
+        XCTAssertFalse(settings.notificationAlertsEnabled)
+        manager.deliverVisualNudge(count: 2, personality: .zombie)
+        XCTAssertEqual(center.addedRequests.count, 1)
+
+        // .provisional keeps alerts enabled and permits delivery.
+        let provisionalSettings = AppSettings(defaults: makeDefaults())
+        provisionalSettings.updateNotificationAlertsEnabled(true)
+        let provisionalCenter = TestLocalNotificationCenter()
+        let provisionalManager = LocalNotificationManager(
+            center: provisionalCenter,
+            settings: provisionalSettings
+        )
+        provisionalCenter.completeNextStatus(.provisional)
+        await settleMainActorTasks()
+        XCTAssertEqual(provisionalManager.authorizationState, .authorized)
+        XCTAssertTrue(provisionalSettings.notificationAlertsEnabled)
+        provisionalManager.deliverVisualNudge(count: 1, personality: nil)
+        XCTAssertEqual(provisionalCenter.addedRequests.count, 1)
+    }
+
     func testRefreshFromDuringPromptCannotOverrideGrant() async {
         let settings = AppSettings(defaults: makeDefaults())
         let center = TestLocalNotificationCenter()

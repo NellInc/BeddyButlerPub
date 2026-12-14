@@ -95,6 +95,7 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     private let center: any LocalNotificationCenter
     private weak var settings: AppSettings?
     private var snoozeMinutes: Int
+    private var lastAuthorizationStatus: UNAuthorizationStatus?
     private var authorizationRequestID = UUID()
     private var authorizationRefreshID = UUID()
     private var deliveryID = UUID()
@@ -143,6 +144,7 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
                     self.refreshAuthorizationState(settings: settings)
                 } else {
                     self.lastError = nil
+                    self.lastAuthorizationStatus = granted ? .authorized : .denied
                     self.authorizationState = granted ? .authorized : .denied
                     settings.updateNotificationAlertsEnabled(granted)
                 }
@@ -153,18 +155,21 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     func refreshAuthorizationState(settings: AppSettings? = nil) {
         authorizationRefreshID = UUID()
         let refreshID = authorizationRefreshID
-        center.getAuthorizationStatus { [weak self, weak settings] status in
+        let targetSettings = settings ?? self.settings
+        center.getAuthorizationStatus { [weak self, weak targetSettings] status in
             Task { @MainActor in
                 guard let self else { return }
                 guard self.authorizationRefreshID == refreshID else { return }
+                self.lastAuthorizationStatus = status
                 switch status {
                 case .authorized, .provisional, .ephemeral:
                     self.authorizationState = .authorized
                 case .denied:
                     self.authorizationState = .denied
-                    settings?.updateNotificationAlertsEnabled(false)
+                    targetSettings?.updateNotificationAlertsEnabled(false)
                 case .notDetermined:
                     self.authorizationState = .unknown
+                    targetSettings?.updateNotificationAlertsEnabled(false)
                 @unknown default:
                     self.authorizationState = .unknown
                 }
@@ -173,6 +178,7 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
     }
 
     func deliverVisualNudge(count: Int, personality: ButlerPersonality?) {
+        guard authorizationState != .denied, lastAuthorizationStatus != .notDetermined else { return }
         deliveryID = UUID()
         let requestID = deliveryID
         let content = UNMutableNotificationContent()

@@ -702,6 +702,14 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
 
         let arabic = "مناوبة\nالليل"
         XCTAssertEqual(settings.updateAlternateScheduleName(arabic), "مناوبة الليل")
+
+        // Strip Unicode BiDi control scalars while preserving ZWJ, ZWNJ, and RTL scripts.
+        let bidiPoison = "Shift\u{202E}evil\u{202A}\u{202C}\u{2066}\u{2069}\u{200E}\u{200F}\u{061C}"
+        XCTAssertEqual(settings.updatePrimaryScheduleName(bidiPoison), "Shiftevil")
+        XCTAssertEqual(settings.updatePrimaryScheduleName("\u{202E}\u{2066}\u{200F}\u{061C}"), "Regular")
+        XCTAssertEqual(settings.updateAlternateScheduleName("سه‌شنبه 👨‍👩‍👧‍👦"), "سه‌شنبه 👨‍👩‍👧‍👦")
+        XCTAssertTrue(settings.alternateScheduleName.unicodeScalars.contains("\u{200D}"))
+        XCTAssertTrue(settings.alternateScheduleName.unicodeScalars.contains("\u{200C}"))
     }
 
     @MainActor

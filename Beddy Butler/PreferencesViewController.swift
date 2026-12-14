@@ -55,6 +55,7 @@ enum LocalizedScheduleText {
     final class FormatterCache: @unchecked Sendable {
         private let lock = NSLock()
         private var formatters: [CacheKey: DateFormatter] = [:]
+        private var relativeFormatters: [String: RelativeDateTimeFormatter] = [:]
 
         init(observeLocaleChanges: Bool = true) {
             if observeLocaleChanges {
@@ -71,6 +72,7 @@ enum LocalizedScheduleText {
         func removeAll() {
             lock.lock()
             formatters.removeAll(keepingCapacity: true)
+            relativeFormatters.removeAll(keepingCapacity: true)
             lock.unlock()
         }
 
@@ -86,6 +88,28 @@ enum LocalizedScheduleText {
             let created = build()
             formatters[key] = created
             return created.string(from: date)
+        }
+
+        func relativeString(
+            for date: Date,
+            relativeTo referenceDate: Date,
+            locale: Locale,
+            onBuild: (() -> Void)? = nil
+        ) -> String {
+            let key = locale.identifier
+            lock.lock()
+            defer { lock.unlock() }
+            if let existing = relativeFormatters[key] {
+                return existing.localizedString(for: date, relativeTo: referenceDate)
+            }
+            if relativeFormatters.count >= 32 {
+                relativeFormatters.removeAll(keepingCapacity: true)
+            }
+            let created = RelativeDateTimeFormatter()
+            created.locale = locale
+            onBuild?()
+            relativeFormatters[key] = created
+            return created.localizedString(for: date, relativeTo: referenceDate)
         }
     }
 
@@ -116,23 +140,36 @@ enum LocalizedScheduleText {
 
     static func dayAndTime(
         _ date: Date,
+        calendar: Calendar = .autoupdatingCurrent,
         locale: Locale = .autoupdatingCurrent,
-        timeZone: TimeZone = .autoupdatingCurrent
+        timeZone: TimeZone? = nil
     ) -> String {
+        let resolvedTimeZone = timeZone ?? calendar.timeZone
+        var resolvedCalendar = calendar
+        resolvedCalendar.timeZone = resolvedTimeZone
         let key = CacheKey(
             kind: "template:EEE d MMM jm",
             localeIdentifier: locale.identifier,
-            timeZoneIdentifier: timeZone.identifier,
-            calendarIdentifier: "",
+            timeZoneIdentifier: resolvedTimeZone.identifier,
+            calendarIdentifier: String(describing: resolvedCalendar.identifier),
             hourFormat: hourFormatSignature(for: locale)
         )
         return cache.string(from: date, key: key) {
             let formatter = DateFormatter()
+            formatter.calendar = resolvedCalendar
             formatter.locale = locale
-            formatter.timeZone = timeZone
+            formatter.timeZone = resolvedTimeZone
             formatter.setLocalizedDateFormatFromTemplate("EEE d MMM jm")
             return formatter
         }
+    }
+
+    static func relativeTime(
+        _ date: Date,
+        relativeTo referenceDate: Date,
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        cache.relativeString(for: date, relativeTo: referenceDate, locale: locale)
     }
 
     static func time(
@@ -190,6 +227,86 @@ struct ScheduleDayPreview: Equatable {
     let hasValidWindow: Bool
 }
 
+private final class SizingDatePicker: NSDatePicker {
+    override var intrinsicContentSize: NSSize {
+        let base = super.intrinsicContentSize
+        // AppKit's NSDatePickerCell under-measures RTL/Arabic-Indic 12-hour times (e.g. "١٠:٠٠ م"),
+        // clipping the trailing bezel or AM/PM marker. Reserve breathing room across all locales.
+        return NSSize(width: max(ceil(base.width) + 14, 98), height: max(ceil(base.height), 24))
+    }
+}
+
+private struct WallClockDatePicker: NSViewRepresentable {
+    let label: String
+    let identifier: String
+    @Binding var selection: Date
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<Date>
+
+        init(selection: Binding<Date>) {
+            self.selection = selection
+        }
+
+        @objc func dateChanged(_ sender: NSDatePicker) {
+            selection.wrappedValue = sender.dateValue
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = SizingDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .hourMinute
+        picker.isBezeled = true
+        picker.drawsBackground = true
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.dateChanged(_:))
+        picker.setContentHuggingPriority(.required, for: .horizontal)
+        picker.setContentCompressionResistancePriority(.required, for: .horizontal)
+        applyConfiguration(to: picker, context: context)
+        return picker
+    }
+
+    func updateNSView(_ nsView: NSDatePicker, context: Context) {
+        context.coordinator.selection = $selection
+        applyConfiguration(to: nsView, context: context)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSDatePicker, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    private func applyConfiguration(to picker: NSDatePicker, context: Context) {
+        let locale = context.environment.locale
+        if picker.locale != locale {
+            picker.locale = locale
+            picker.invalidateIntrinsicContentSize()
+        }
+        let calendar = context.environment.calendar
+        if picker.calendar != calendar {
+            picker.calendar = calendar
+        }
+        if picker.timeZone != calendar.timeZone {
+            picker.timeZone = calendar.timeZone
+        }
+        let direction: NSUserInterfaceLayoutDirection =
+            context.environment.layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
+        if picker.userInterfaceLayoutDirection != direction {
+            picker.userInterfaceLayoutDirection = direction
+        }
+        if picker.dateValue != selection {
+            picker.dateValue = selection
+        }
+        picker.setAccessibilityLabel(label)
+        picker.setAccessibilityIdentifier(identifier)
+    }
+}
+
 private struct BedtimeRangePickers: View {
     let startLabel: String
     let startPickerLabel: String
@@ -209,16 +326,15 @@ private struct BedtimeRangePickers: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(startLabel)
                     .font(.callout.weight(.medium))
-                DatePicker(
-                    startPickerLabel,
-                    selection: timeBinding(seconds: startSeconds, update: updateStart),
-                    displayedComponents: [.hourAndMinute]
+                WallClockDatePicker(
+                    label: startPickerLabel,
+                    identifier: startIdentifier,
+                    selection: timeBinding(seconds: startSeconds, update: updateStart)
                 )
-                .labelsHidden()
-                .accessibilityIdentifier(startIdentifier)
             }
 
             Image(systemName: "arrow.right")
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundStyle(.secondary)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
@@ -226,13 +342,11 @@ private struct BedtimeRangePickers: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(bedSeconds < startSeconds ? bedNextDayLabel : bedLabel)
                     .font(.callout.weight(.medium))
-                DatePicker(
-                    bedPickerLabel + (bedSeconds < startSeconds ? ", next day" : ""),
-                    selection: timeBinding(seconds: bedSeconds, update: updateBed),
-                    displayedComponents: [.hourAndMinute]
+                WallClockDatePicker(
+                    label: bedPickerLabel + (bedSeconds < startSeconds ? ", next day" : ""),
+                    identifier: bedIdentifier,
+                    selection: timeBinding(seconds: bedSeconds, update: updateBed)
                 )
-                .labelsHidden()
-                .accessibilityIdentifier(bedIdentifier)
             }
 
             BeddyDurationBadge(startSeconds: startSeconds, bedSeconds: bedSeconds)
@@ -815,7 +929,11 @@ struct PreferencesView: View {
             )
         }
         let window = calculator.window(on: day, schedule: schedule)
-        let label = LocalizedScheduleText.shortDay(window?.start ?? day, calendar: calendar, locale: locale)
+        let shortDay = LocalizedScheduleText.shortDay(window?.start ?? day, calendar: calendar, locale: locale)
+        // A one-night adjustment (or midnight DST jump) that shifts past midnight starts on the
+        // following calendar day; distinguish it so Row 0 and Row 1 never duplicate the day label.
+        let shiftedToNextDay = window.map { !calendar.isDate($0.start, inSameDayAs: day) } ?? false
+        let label = shiftedToNextDay ? "Early \(shortDay)" : shortDay
         let selection = schedule.selection(for: day, calendar: calendar)
         let scheduleName: String? =
             switch selection {
@@ -824,7 +942,7 @@ struct PreferencesView: View {
             case .primary: primaryName
             case nil: nil
             }
-        guard let times = schedule.times(for: day, calendar: calendar) else {
+        guard schedule.times(for: day, calendar: calendar) != nil else {
             return ScheduleDayPreview(
                 dayLabel: label,
                 selection: nil,
@@ -844,7 +962,7 @@ struct PreferencesView: View {
                 hasValidWindow: false
             )
         }
-        let crossesMidnight = times.bed < times.start
+        let crossesMidnight = !calendar.isDate(window.start, inSameDayAs: window.end)
         let startText = LocalizedScheduleText.time(window.start, locale: locale, timeZone: calendar.timeZone)
         let endText = LocalizedScheduleText.time(window.end, locale: locale, timeZone: calendar.timeZone)
         let resolvedName = scheduleName ?? primaryName
@@ -1233,7 +1351,7 @@ struct PreferencesView: View {
                     Text("Active nights")
                         .font(.callout.weight(.medium))
 
-                    HStack(spacing: 7) {
+                    BeddyChipFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                         ForEach(weekdayChoices) { choice in
                             let selected = settings.activeWeekdays.contains(choice.weekday)
                             Button {
@@ -1289,7 +1407,7 @@ struct PreferencesView: View {
                                 Text(Self.alternateScheduleNightsTitle(settings.alternateScheduleName))
                                     .font(.callout.weight(.medium))
 
-                                HStack(spacing: 7) {
+                                BeddyChipFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                                     ForEach(weekdayChoices) { choice in
                                         let selected = settings.alternateScheduleWeekdays.contains(choice.weekday)
                                         Button {
@@ -1689,14 +1807,16 @@ struct PreferencesView: View {
 
     @ViewBuilder
     private func weekdayLabel(_ label: String, selected: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             if selected {
                 Image(systemName: "checkmark")
                     .font(.caption2.weight(.bold))
             }
             Text(label)
+                .lineLimit(1)
         }
-        .frame(minWidth: 34)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(minWidth: 30)
         .contentShape(Rectangle())
     }
 
@@ -1745,14 +1865,17 @@ struct PreferencesView: View {
         ButlerPersonality.allCases.filter { $0.capped(at: settings.personality) == settings.personality }
     }
 
-    private var headerStatus: (title: String, symbol: String, tint: Color) {
-        switch settings.hasActivatedSchedule ? scheduler.eveningState : .awaitingSetup {
+    static func headerStatus(
+        for state: ButlerEveningState,
+        hasActivatedSchedule: Bool
+    ) -> (title: String, symbol: String, tint: Color) {
+        switch state {
         case .awaitingSetup:
             ("Awaiting setup", "clock", BeddyPalette.blueBright)
         case .finishedTonight:
             ("Finished", "moon.zzz.fill", BeddyPalette.violet)
         case .visualNudgeWaiting:
-            ("Nudge waiting", MenuBarIcon.nudgeSymbol, BeddyPalette.warm)
+            (hasActivatedSchedule ? "Nudge waiting" : "Badge preview", MenuBarIcon.nudgeSymbol, BeddyPalette.warm)
         case .snoozed:
             ("Snoozed", "timer", BeddyPalette.warm)
         case .paused:
@@ -1762,6 +1885,10 @@ struct PreferencesView: View {
         case .noSchedule:
             ("Needs a schedule", "exclamationmark.circle.fill", BeddyPalette.faint)
         }
+    }
+
+    private var headerStatus: (title: String, symbol: String, tint: Color) {
+        Self.headerStatus(for: scheduler.eveningState, hasActivatedSchedule: settings.hasActivatedSchedule)
     }
 
     private var headerStatusTitle: String { headerStatus.title }
@@ -1812,7 +1939,7 @@ struct PreferencesView: View {
         case .snoozed, .paused:
             return "Beddy Butler will remain quiet, then continue automatically."
         case .scheduled(let nextNudge, let personality):
-            let relative = RelativeDateTimeFormatter().localizedString(for: nextNudge, relativeTo: referenceDate)
+            let relative = LocalizedScheduleText.relativeTime(nextNudge, relativeTo: referenceDate)
             let presentation =
                 switch settings.nudgeDelivery {
                 case .sound:
@@ -1867,7 +1994,9 @@ struct PreferencesView: View {
         case .sound:
             "Plays one randomly selected voice clip at the chosen volume"
         case .visual:
-            "Shows a silent menu-bar badge that remains until acknowledged"
+            scheduler.hasFinishedTonight
+                ? "Unavailable after finishing tonight. Undo finish to preview a badge"
+                : "Shows a silent menu-bar badge that remains until acknowledged"
         case .both:
             "Plays one randomly selected voice clip and shows a menu-bar badge"
         }

@@ -2201,4 +2201,369 @@ final class BeddyButlerTimerTests: XCTestCase {
         XCTAssertFalse(capturedNudgeTimer.isValid, "deinit must invalidate the nudge timer")
         XCTAssertFalse(capturedBoundaryTimer.isValid, "deinit must invalidate the boundary timer")
     }
+
+    @MainActor
+    func testSpringForwardDSTGapsNeverStretchTo24HoursAcrossAllIANAZones() throws {
+        // 1. Explicitly verify all 5 affected non-standard spring-forward zones plus standard zones.
+        let scoresbysund = calendar(timeZone: "America/Scoresbysund")
+        let scoresbysundDay = date(2026, 3, 28, 0, calendar: scoresbysund)
+        let scoresbysundEndInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: scoresbysund).window(
+                on: scoresbysundDay,
+                schedule: .everyNight(startSeconds: 22 * 3_600 + 30 * 60, bedSeconds: 23 * 3_600 + 30 * 60)
+            )
+        )
+        XCTAssertEqual(scoresbysundEndInGap.duration, 30 * 60, accuracy: 1)
+        let scoresbysundPreview = PreferencesView.scheduleDayPreview(
+            offset: 0,
+            referenceDate: date(2026, 3, 28, 12, calendar: scoresbysund),
+            schedule: .everyNight(startSeconds: 22 * 3_600 + 30 * 60, bedSeconds: 23 * 3_600 + 30 * 60),
+            primaryName: "Regular",
+            alternateName: "Alternate",
+            calendar: scoresbysund,
+            locale: Locale(identifier: "en_GB")
+        )
+        XCTAssertEqual(scoresbysundPreview.compactRangeText, "22:30 → 00:00 +1d")
+
+        let scoresbysundStartInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: scoresbysund).window(
+                on: scoresbysundDay,
+                schedule: .everyNight(startSeconds: 23 * 3_600 + 30 * 60, bedSeconds: 30 * 60)
+            )
+        )
+        XCTAssertEqual(scoresbysundStartInGap.duration, 30 * 60, accuracy: 1)
+
+        for greenlandZone in ["America/Nuuk", "America/Godthab"] {
+            let cal = calendar(timeZone: greenlandZone)
+            let day = date(2026, 3, 28, 0, calendar: cal)
+            let win = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).window(
+                    on: day,
+                    schedule: .everyNight(startSeconds: 22 * 3_600 + 30 * 60, bedSeconds: 23 * 3_600 + 30 * 60)
+                ),
+                greenlandZone
+            )
+            XCTAssertEqual(win.duration, 30 * 60, accuracy: 1, greenlandZone)
+            let startInGap = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).window(
+                    on: day,
+                    schedule: .everyNight(startSeconds: 23 * 3_600 + 30 * 60, bedSeconds: 30 * 60)
+                ),
+                greenlandZone
+            )
+            XCTAssertEqual(startInGap.duration, 30 * 60, accuracy: 1, greenlandZone)
+        }
+
+        let lordHowe = calendar(timeZone: "Australia/Lord_Howe")
+        let lordHoweDay = date(2026, 10, 4, 0, calendar: lordHowe)
+        let lordHoweEndInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: lordHowe).window(
+                on: lordHoweDay,
+                schedule: .everyNight(startSeconds: 1 * 3_600 + 30 * 60, bedSeconds: 2 * 3_600 + 15 * 60)
+            )
+        )
+        XCTAssertEqual(lordHoweEndInGap.duration, 30 * 60, accuracy: 1)
+        XCTAssertTrue(lordHowe.isDate(lordHoweEndInGap.start, inSameDayAs: lordHoweEndInGap.end))
+
+        let lordHoweStartInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: lordHowe).window(
+                on: lordHoweDay,
+                schedule: .everyNight(startSeconds: 2 * 3_600 + 15 * 60, bedSeconds: 3 * 3_600)
+            )
+        )
+        XCTAssertEqual(
+            lordHowe.dateComponents([.day, .hour, .minute], from: lordHoweStartInGap.start),
+            DateComponents(day: 4, hour: 2, minute: 30)
+        )
+        XCTAssertEqual(lordHoweStartInGap.duration, 30 * 60, accuracy: 1)
+
+        let troll = calendar(timeZone: "Antarctica/Troll")
+        let trollDay = date(2026, 3, 29, 0, calendar: troll)
+        let trollEndInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: troll).window(
+                on: trollDay,
+                schedule: .everyNight(startSeconds: 30 * 60, bedSeconds: 2 * 3_600)
+            )
+        )
+        XCTAssertEqual(trollEndInGap.duration, 30 * 60, accuracy: 1)
+        let trollStartInGap = try XCTUnwrap(
+            ScheduleCalculator(calendar: troll).window(
+                on: trollDay,
+                schedule: .everyNight(startSeconds: 2 * 3_600, bedSeconds: 3 * 3_600 + 30 * 60)
+            )
+        )
+        XCTAssertEqual(trollStartInGap.duration, 30 * 60, accuracy: 1)
+
+        // Standard zones remain intact.
+        for (tzID, y, m, d, sh, sm, bh, bm) in [
+            ("America/New_York", 2026, 3, 8, 1, 30, 2, 30),
+            ("Europe/London", 2026, 3, 29, 0, 30, 1, 30),
+            ("America/Santiago", 2026, 9, 5, 23, 30, 0, 30),
+            ("America/Havana", 2026, 3, 7, 23, 30, 0, 30),
+        ] {
+            let cal = calendar(timeZone: tzID)
+            let anchor = date(y, m, d, 0, calendar: cal)
+            let win = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).window(
+                    on: anchor,
+                    schedule: .everyNight(startSeconds: sh * 3_600 + sm * 60, bedSeconds: bh * 3_600 + bm * 60)
+                ),
+                tzID
+            )
+            XCTAssertLessThanOrEqual(win.duration, 2 * 3_600, tzID)
+        }
+
+        // 2. Exhaustive scan across all IANA time zones for 2026 spring-forward transitions.
+        let utc = calendar(timeZone: "UTC")
+        let jan1 = date(2026, 1, 1, 0, calendar: utc)
+        for tzID in TimeZone.knownTimeZoneIdentifiers {
+            guard let tz = TimeZone(identifier: tzID) else { continue }
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = tz
+            var cursor = jan1
+            for _ in 0..<2 {
+                guard let tr = tz.nextDaylightSavingTimeTransition(after: cursor),
+                    cal.component(.year, from: tr) == 2026
+                else { break }
+                cursor = tr.addingTimeInterval(3_600)
+                let shift =
+                    tz.secondsFromGMT(for: tr.addingTimeInterval(60))
+                    - tz.secondsFromGMT(for: tr.addingTimeInterval(-60))
+                guard shift > 0 else { continue }
+                let before = cal.dateComponents([.hour, .minute], from: tr.addingTimeInterval(-60))
+                let gapStartMinutes = ((before.hour ?? 0) * 60 + (before.minute ?? 0) + 1) % 1_440
+                let gapMidMinutes = (gapStartMinutes + shift / 120) % 1_440
+                let startBeforeGap = (gapStartMinutes - 30 + 1_440) % 1_440
+                let anchorDay =
+                    startBeforeGap < gapMidMinutes && gapStartMinutes == 0
+                    ? cal.startOfDay(for: tr) : cal.startOfDay(for: tr.addingTimeInterval(-60))
+                let sched = WeeklyBedtimeSchedule.everyNight(
+                    startSeconds: startBeforeGap * 60,
+                    bedSeconds: gapMidMinutes * 60
+                )
+                if let win = ScheduleCalculator(calendar: cal).window(on: anchorDay, schedule: sched) {
+                    XCTAssertLessThanOrEqual(
+                        win.duration,
+                        4 * 3_600,
+                        "Runaway DST window in \(tzID): \(win.duration / 3_600)h"
+                    )
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testOnboardingVisualBadgePreviewPresentsCoherentStateWithoutContradiction() throws {
+        let defaults = makeIsolatedDefaults(prefix: "BeddyButler.OnboardingBadgePreview")
+        let settings = AppSettings(defaults: defaults)
+        let clock = TestClock(date(2026, 12, 14, 22, calendar: .autoupdatingCurrent))
+        let scheduler = makeScheduler(settings, clock: clock)
+        defer { scheduler.invalidateTimers() }
+
+        XCTAssertFalse(settings.hasActivatedSchedule)
+        XCTAssertEqual(scheduler.eveningState, .awaitingSetup)
+        XCTAssertEqual(
+            PreferencesView.headerStatus(for: scheduler.eveningState, hasActivatedSchedule: false).title,
+            "Awaiting setup"
+        )
+
+        settings.updateNudgeDelivery(.visual)
+        scheduler.previewSelectedNudge()
+
+        XCTAssertEqual(
+            scheduler.eveningState,
+            .visualNudgeWaiting(count: 1, nextNudge: nil, mutedUntil: nil, isSnoozed: false)
+        )
+        let onboardingPresentation = TonightPresentation(
+            state: scheduler.eveningState,
+            delivery: settings.nudgeDelivery,
+            hasActivatedSchedule: settings.hasActivatedSchedule
+        )
+        XCTAssertEqual(onboardingPresentation.panelTitle, "Badge preview waiting")
+        XCTAssertEqual(onboardingPresentation.statusTitle, "Badge preview")
+        XCTAssertEqual(onboardingPresentation.eyebrow, "BADGE PREVIEW")
+        XCTAssertEqual(onboardingPresentation.value, "Ready")
+        XCTAssertEqual(
+            PreferencesView.headerStatus(for: scheduler.eveningState, hasActivatedSchedule: false).title,
+            "Badge preview"
+        )
+
+        // Once activated, a waiting badge switches to the live waiting presentation.
+        settings.completeOnboarding()
+        let activePresentation = TonightPresentation(
+            state: scheduler.eveningState,
+            delivery: settings.nudgeDelivery,
+            hasActivatedSchedule: settings.hasActivatedSchedule
+        )
+        XCTAssertEqual(activePresentation.panelTitle, "A nudge is waiting")
+        XCTAssertEqual(activePresentation.statusTitle, "Waiting")
+        XCTAssertEqual(
+            PreferencesView.headerStatus(for: scheduler.eveningState, hasActivatedSchedule: true).title,
+            "Nudge waiting"
+        )
+    }
+
+    @MainActor
+    func testPostMidnightEarlyMorningOverrideExpiresAndDoesNotShadowEveningWindow() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let tue0015 = date(2026, 12, 15, 0, 15, calendar: cal)
+        let tue0130 = date(2026, 12, 15, 1, 30, calendar: cal)
+        let tue0200 = date(2026, 12, 15, 2, 0, calendar: cal)
+        let tue2200 = date(2026, 12, 15, 22, 0, calendar: cal)
+
+        for bedFirst in [false, true] {
+            let (settings, defaults) = try activatedSettings("EarlyMorningOverride.\(bedFirst)")
+            settings.updateStartSeconds(21 * 3_600 + 30 * 60)
+            settings.updateBedSeconds(23 * 3_600)
+            let clock = TestClock(tue0015)
+            let scheduler = makeScheduler(settings, clock: clock) { _ in 8 * 60 }
+            defer { scheduler.invalidateTimers() }
+
+            settings.enableTonightOverride(on: tue0015, calendar: cal)
+            if bedFirst {
+                settings.updateTonightOverrideBedSeconds(90 * 60, at: tue0015, calendar: cal)
+                settings.updateTonightOverrideStartSeconds(30 * 60, at: tue0015, calendar: cal)
+            } else {
+                settings.updateTonightOverrideStartSeconds(30 * 60, at: tue0015, calendar: cal)
+                settings.updateTonightOverrideBedSeconds(90 * 60, at: tue0015, calendar: cal)
+            }
+
+            XCTAssertTrue(settings.tonightOverridePending(at: tue0015, calendar: cal))
+            XCTAssertEqual(settings.tonightOverrideExpiryDate(calendar: cal), tue0130)
+            XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 0, 38, calendar: cal))
+
+            // Tuesday evening's regular 21:30-23:00 window remains unshadowed even before expiry.
+            let eveningSpan = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).activeSpan(
+                    containing: tue2200,
+                    schedule: settings.weeklySchedule
+                )
+            )
+            XCTAssertEqual(eveningSpan.start, date(2026, 12, 15, 21, 30, calendar: cal))
+            XCTAssertEqual(eveningSpan.end, date(2026, 12, 15, 23, 0, calendar: cal))
+
+            // Once 01:30 passes, boundary refresh clears the override and schedules Tuesday evening.
+            clock.now = tue0200
+            scheduler.refreshTimeDependentState()
+            XCTAssertNil(settings.tonightOverrideDate)
+            XCTAssertFalse(settings.tonightOverridePending(at: tue0200, calendar: cal))
+            XCTAssertEqual(scheduler.nextNudge, date(2026, 12, 15, 21, 38, calendar: cal))
+
+            // Editing back to evening hours at 00:20 targets Tuesday evening rather than Monday's past evening.
+            let (editBack, _) = try activatedSettings("EarlyMorningEditBack.\(bedFirst)")
+            editBack.updateStartSeconds(21 * 3_600 + 30 * 60)
+            editBack.updateBedSeconds(23 * 3_600)
+            editBack.enableTonightOverride(on: tue0015, calendar: cal)
+            editBack.updateTonightOverrideStartSeconds(30 * 60, at: tue0015, calendar: cal)
+            editBack.updateTonightOverrideBedSeconds(90 * 60, at: tue0015, calendar: cal)
+            let tue0020 = date(2026, 12, 15, 0, 20, calendar: cal)
+            editBack.updateTonightOverrideStartSeconds(22 * 3_600, at: tue0020, calendar: cal)
+            editBack.updateTonightOverrideBedSeconds(23 * 3_600 + 30 * 60, at: tue0020, calendar: cal)
+            let eveningOverride = try XCTUnwrap(
+                ScheduleCalculator(calendar: cal).window(containingOrAfter: tue0020, schedule: editBack.weeklySchedule)
+            )
+            XCTAssertEqual(eveningOverride.start, date(2026, 12, 15, 22, 0, calendar: cal))
+            XCTAssertEqual(eveningOverride.end, date(2026, 12, 15, 23, 30, calendar: cal))
+            _ = defaults
+        }
+
+        // Direct UserDefaults load of an early-morning 00:30-01:30 override anchored to Tue also expires at 01:30.
+        let directDefaults = makeIsolatedDefaults(prefix: "BeddyButler.DirectEarlyOverride")
+        directDefaults.set("2026-12-15", forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
+        directDefaults.set(false, forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue)
+        directDefaults.set(Double(30 * 60), forKey: UserDefaultKeys.tonightOverrideStartTimeValue.rawValue)
+        directDefaults.set(Double(90 * 60), forKey: UserDefaultKeys.tonightOverrideBedTimeValue.rawValue)
+        let directSettings = AppSettings(defaults: directDefaults)
+        XCTAssertEqual(directSettings.tonightOverrideExpiryDate(calendar: cal), tue0130)
+        directSettings.clearExpiredTonightOverride(at: tue0200, calendar: cal)
+        XCTAssertNil(directSettings.tonightOverrideDate)
+    }
+
+    @MainActor
+    func testRestoreRecommendedDefaultsStopsActiveAudioWithoutBoostingVolume() throws {
+        let (settings, _) = try activatedSettings("RestoreDefaultsStopsAudio")
+        settings.updatePersonality(.zombie)
+        settings.updateVoiceVolume(0.0)
+        let audio = RecordingAudioPlayer()
+        let clock = TestClock(date(2026, 12, 14, 20, calendar: .autoupdatingCurrent))
+        let scheduler = makeScheduler(settings, clock: clock, audio: audio)
+        defer { scheduler.invalidateTimers() }
+
+        scheduler.previewSelectedNudge()
+        XCTAssertEqual(audio.playCount, 1)
+        let stopsBefore = audio.stopCount
+        let volumesBefore = audio.updatedVolumes.count
+
+        settings.restoreRecommendedDefaults()
+        scheduler.resetAfterDefaultsRestore()
+
+        XCTAssertGreaterThan(audio.stopCount, stopsBefore, "Restore defaults must stop any playing preview clip")
+        XCTAssertEqual(
+            audio.updatedVolumes.count,
+            volumesBefore,
+            "Restore defaults must not boost the active clip volume to 80% before stopping"
+        )
+    }
+
+    @MainActor
+    func testShiftedPostMidnightOverridePreviewHasDistinctDayLabelsAndKeepsEveningWindow() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let gb = Locale(identifier: "en_GB")
+
+        // Case 1: Mon 23:55 edited to 00:10-01:00.
+        do {
+            let (settings, _) = try activatedSettings("ShiftedPreview2355")
+            settings.updateStartSeconds(21 * 3_600 + 30 * 60)
+            settings.updateBedSeconds(23 * 3_600)
+            let mon2355 = date(2026, 12, 14, 23, 55, calendar: cal)
+            settings.enableTonightOverride(on: mon2355, calendar: cal)
+            settings.updateTonightOverrideStartSeconds(10 * 60, at: mon2355, calendar: cal)
+            settings.updateTonightOverrideBedSeconds(60 * 60, at: mon2355, calendar: cal)
+            let rows = (0..<7).map {
+                PreferencesView.scheduleDayPreview(
+                    offset: $0,
+                    referenceDate: mon2355,
+                    schedule: settings.weeklySchedule,
+                    primaryName: "Regular",
+                    alternateName: "Alternate",
+                    calendar: cal,
+                    locale: gb
+                )
+            }
+            XCTAssertEqual(rows[0].selection, .oneNightOverride)
+            XCTAssertEqual(rows[0].compactRangeText, "00:10 → 01:00")
+            XCTAssertEqual(rows[1].selection, .primary)
+            XCTAssertEqual(rows[1].compactRangeText, "21:30 → 23:00")
+            XCTAssertNotEqual(rows[0].dayLabel, rows[1].dayLabel)
+            XCTAssertEqual(Set(rows.map(\.dayLabel)).count, 7)
+        }
+
+        // Case 2: Tue 00:30 inside 23:00-01:00 edited to 00:40-02:00.
+        do {
+            let (settings, _) = try activatedSettings("ShiftedPreview0030")
+            settings.updateStartSeconds(23 * 3_600)
+            settings.updateBedSeconds(3_600)
+            let tue0030 = date(2026, 12, 15, 0, 30, calendar: cal)
+            settings.enableTonightOverride(on: tue0030, calendar: cal)
+            settings.updateTonightOverrideStartSeconds(40 * 60, at: tue0030, calendar: cal)
+            settings.updateTonightOverrideBedSeconds(120 * 60, at: tue0030, calendar: cal)
+            let rows = (0..<7).map {
+                PreferencesView.scheduleDayPreview(
+                    offset: $0,
+                    referenceDate: tue0030,
+                    schedule: settings.weeklySchedule,
+                    primaryName: "Regular",
+                    alternateName: "Alternate",
+                    calendar: cal,
+                    locale: gb
+                )
+            }
+            XCTAssertEqual(rows[0].selection, .oneNightOverride)
+            XCTAssertEqual(rows[0].compactRangeText, "00:40 → 02:00")
+            XCTAssertEqual(rows[1].selection, .primary)
+            XCTAssertEqual(rows[1].compactRangeText, "23:00 → 01:00 +1d")
+            XCTAssertNotEqual(rows[0].dayLabel, rows[1].dayLabel)
+            XCTAssertEqual(Set(rows.map(\.dayLabel)).count, 7)
+        }
+    }
 }

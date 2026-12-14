@@ -32,14 +32,29 @@ enum WallClockDateResolver {
             minute: (clamped % 3_600) / 60,
             second: clamped % 60
         )
-        let searchStart = calendar.startOfDay(for: day).addingTimeInterval(-1)
-        return calendar.nextDate(
+        let dayStart = calendar.startOfDay(for: day)
+        let searchStart = dayStart.addingTimeInterval(-1)
+        let resolved = calendar.nextDate(
             after: searchStart,
             matching: components,
             matchingPolicy: matchingPolicy,
             repeatedTimePolicy: .first,
             direction: .forward
         )
+        let nextDayStart = calendar.date(byAdding: .day, value: 1, to: dayStart)
+            .map { calendar.startOfDay(for: $0) }
+        if let resolved, nextDayStart.map({ resolved < $0 }) ?? true {
+            return resolved
+        }
+        // Spring-forward gaps that cross midnight (23:00->00:00) or shift by != 60 min
+        // (+30m Lord Howe, +120m Troll) can make Calendar.nextDate jump ~24h to the next day.
+        // Bound resolution to the transition instant on `day` (or the end of `day`).
+        if let transition = calendar.timeZone.nextDaylightSavingTimeTransition(after: searchStart),
+            nextDayStart.map({ transition <= $0 }) ?? true
+        {
+            return transition
+        }
+        return nextDayStart ?? resolved
     }
 }
 
@@ -554,11 +569,13 @@ final class ButlerTimer: NSObject, ObservableObject {
     }
 
     func eveningState(at referenceDate: Date) -> ButlerEveningState {
-        if hasFinishedTonight(at: referenceDate) {
+        if settings.hasActivatedSchedule, hasFinishedTonight(at: referenceDate) {
             return .finishedTonight(nextNudge: nextNudge)
         }
         if visualNudgePending {
-            let activeMute = settings.isMuted(at: referenceDate) ? settings.mutedUntil : nil
+            let activeMute =
+                settings.hasActivatedSchedule && settings.isMuted(at: referenceDate)
+                ? settings.mutedUntil : nil
             return .visualNudgeWaiting(
                 count: pendingVisualNudgeCount,
                 nextNudge: nextNudge,
@@ -603,7 +620,7 @@ final class ButlerTimer: NSObject, ObservableObject {
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(settingsDidChange),
+            selector: #selector(settingsDidChange(_:)),
             name: .beddySettingsDidChange,
             object: settings
         )
@@ -812,6 +829,7 @@ final class ButlerTimer: NSObject, ObservableObject {
     }
 
     func resetAfterDefaultsRestore() {
+        audioPlayer.stop()
         recalculate()
         lastEvent = "Recommended defaults restored."
         NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
@@ -871,7 +889,12 @@ final class ButlerTimer: NSObject, ObservableObject {
             scheduledMutedUntil = nil
             mutedWindowDay = nil
         }
+        let hadOverride = settings.tonightOverrideDate != nil
         settings.clearExpiredTonightOverride(at: currentDate)
+        if hadOverride, settings.tonightOverrideDate == nil, settings.hasActivatedSchedule {
+            recalculate()
+            return
+        }
         if settings.hasActivatedSchedule {
             let calculator = ScheduleCalculator(calendar: .autoupdatingCurrent)
             let schedule = settings.weeklySchedule
@@ -894,8 +917,12 @@ final class ButlerTimer: NSObject, ObservableObject {
         NotificationCenter.default.post(name: .beddyScheduleDidChange, object: self)
     }
 
-    @objc private func settingsDidChange() {
-        audioPlayer.updateVolume(settings.voiceVolume)
+    @objc private func settingsDidChange(_ notification: Notification) {
+        if notification.userInfo?[AppSettings.restoringDefaultsUserInfoKey] as? Bool == true {
+            audioPlayer.stop()
+        } else {
+            audioPlayer.updateVolume(settings.voiceVolume)
+        }
         recalculate(preservingPendingNudge: true)
     }
 

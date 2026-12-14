@@ -119,13 +119,15 @@ final class ButlerMotionSKView: SKView {
         if self.motionEnabled != motionEnabled || requestedVisibility != isVisible {
             needsStaticRender = true
         }
+        let crossfadeAllowed = isVisible && !stopped && scene != nil && window?.isVisible == true
         self.motionEnabled = motionEnabled
         requestedVisibility = isVisible
         if motionScene.configure(
             personality: personality,
             motionEnabled: motionEnabled,
             contentMode: contentMode,
-            intensity: intensity
+            intensity: intensity,
+            crossfadeAllowed: crossfadeAllowed
         ) {
             needsStaticRender = true
         }
@@ -268,6 +270,7 @@ final class ButlerMotionSKView: SKView {
             && rectInWindow.intersects(windowContentRect)
 
         guard isWithinVisibleLayout else {
+            motionScene.finishPendingTransitions()
             if scene != nil {
                 presentScene(nil)
             }
@@ -370,7 +373,8 @@ final class ButlerMotionScene: SKScene {
         personality requestedPersonality: ButlerPersonality,
         motionEnabled requestedMotionEnabled: Bool,
         contentMode requestedContentMode: ButlerRigContentMode,
-        intensity requestedIntensity: Float
+        intensity requestedIntensity: Float,
+        crossfadeAllowed: Bool = true
     ) -> Bool {
         let clampedIntensity = requestedIntensity.isFinite ? min(max(requestedIntensity, 0), 1.25) : 0
         let personalityChanged = personality != requestedPersonality
@@ -386,7 +390,7 @@ final class ButlerMotionScene: SKScene {
         if personalityChanged {
             elapsedTime = 0
             lastUpdateTime = nil
-            replaceCharacter(with: requestedPersonality)
+            replaceCharacter(with: requestedPersonality, crossfade: crossfadeAllowed)
         }
         if contentModeChanged {
             layoutCharacter()
@@ -396,9 +400,7 @@ final class ButlerMotionScene: SKScene {
         }
         // Never freeze a half-faded previous personality when motion is disabled.
         if !motionEnabled || intensity == 0 {
-            for child in children where child !== characterNode { child.removeFromParent() }
-            characterNode?.removeAllActions()
-            characterNode?.alpha = 1
+            finishPendingTransitions()
         }
         let changed = personalityChanged || motionChanged || intensityChanged || contentModeChanged
         if changed {
@@ -407,12 +409,29 @@ final class ButlerMotionScene: SKScene {
         return changed
     }
 
+    func finishPendingTransitions() {
+        for child in children where child !== characterNode {
+            stripAndRemove(child)
+        }
+        characterNode?.removeAllActions()
+        characterNode?.alpha = 1
+    }
+
     func applyPose(at elapsedTime: TimeInterval) {
         self.elapsedTime = elapsedTime.isFinite ? max(elapsedTime, 0) : 0
         applyCurrentPose()
     }
 
-    private func replaceCharacter(with personality: ButlerPersonality) {
+    private func stripAndRemove(_ node: SKNode) {
+        node.removeAllActions()
+        if let sprite = node as? SKSpriteNode {
+            sprite.shader = nil
+            sprite.warpGeometry = nil
+        }
+        node.removeFromParent()
+    }
+
+    private func replaceCharacter(with personality: ButlerPersonality, crossfade: Bool) {
         let texture: SKTexture
         let aspect: CGFloat
         if let cached = Self.textureCache[personality] {
@@ -438,12 +457,20 @@ final class ButlerMotionScene: SKScene {
         artworkAspect = aspect
 
         let oldNode = characterNode
+        // Immediately prune any previously fading nodes so rapid switches never stack sprites.
+        for child in children where child !== oldNode {
+            stripAndRemove(child)
+        }
+
         characterNode = newNode
         addChild(newNode)
         layoutCharacter()
 
         guard let oldNode else { return }
-        if motionEnabled {
+        oldNode.removeAllActions()
+        oldNode.shader = nil
+        oldNode.warpGeometry = nil
+        if motionEnabled && intensity > 0 && crossfade && oldNode.alpha > 0.01 {
             newNode.alpha = 0
             newNode.run(.fadeIn(withDuration: 0.22))
             oldNode.run(

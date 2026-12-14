@@ -476,6 +476,49 @@ final class Beddy_ButlerRigTests: XCTestCase {
     }
 
     @MainActor
+    func testRapidAndOffViewportPersonalitySwitchesNeverStackFadingSprites() throws {
+        // 1. 40x rapid burst on ButlerMotionScene never stacks >2 children and strips shaders/warps on outgoing sprites.
+        let scene = ButlerMotionScene()
+        scene.size = CGSize(width: 144, height: 172)
+        let order: [ButlerPersonality] = [.shy, .insistent, .zombie]
+        var peakChildren = 0
+        for index in 0..<40 {
+            let personality = order[index % order.count]
+            scene.configure(personality: personality, motionEnabled: true, contentMode: .fit, intensity: 1)
+            peakChildren = max(peakChildren, scene.children.count)
+            XCTAssertLessThanOrEqual(scene.children.count, 2)
+            let sprites = scene.children.compactMap { $0 as? SKSpriteNode }
+            if sprites.count == 2 {
+                // Outgoing sprite must have its shader and warpGeometry stripped immediately.
+                XCTAssertNil(sprites[0].shader)
+                XCTAssertNil(sprites[0].warpGeometry)
+            }
+        }
+        XCTAssertLessThanOrEqual(peakChildren, 2)
+
+        // 2. 15x off-viewport switches on ButlerMotionSKView replace immediately without stacking fading sprites.
+        let (window, view) = makeRigWindow(motionEnabled: true)
+        defer {
+            view.stopRendering()
+            window.close()
+        }
+        view.configure(personality: .shy, motionEnabled: true, isVisible: false, contentMode: .fit, intensity: 1)
+        for index in 1...15 {
+            view.configure(
+                personality: order[index % order.count],
+                motionEnabled: true,
+                isVisible: false,
+                contentMode: .fit,
+                intensity: 1
+            )
+        }
+        view.configure(personality: .zombie, motionEnabled: true, isVisible: true, contentMode: .fit, intensity: 1)
+        let activeScene = try XCTUnwrap(view.scene)
+        XCTAssertEqual(activeScene.children.count, 1)
+        XCTAssertEqual(activeScene.children.first?.alpha ?? 0, 1, accuracy: 0.001)
+    }
+
+    @MainActor
     private func makeRigWindow(motionEnabled: Bool) -> (NSWindow, ButlerMotionSKView) {
         // Exercise real window visibility without taking focus or covering the user's work.
         let origin = NSScreen.main?.visibleFrame.origin ?? .zero

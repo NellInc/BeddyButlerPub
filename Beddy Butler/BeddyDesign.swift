@@ -426,6 +426,114 @@ struct BeddySubtleButtonStyle: ButtonStyle {
     }
 }
 
+struct BeddyCapsuleButtonStyle: ButtonStyle {
+    var highlighted = false
+    var highlightColor: Color = BeddyPalette.success
+
+    func makeBody(configuration: Configuration) -> some View {
+        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.985, disabledOpacity: 0.42) { state in
+            configuration.label
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .background(backgroundColor(state), in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(
+                            borderColor(state),
+                            lineWidth: state.increasedContrast ? 1.5 : 1
+                        )
+                }
+                .contentShape(Capsule())
+        }
+    }
+
+    private func backgroundColor(_ state: BeddyControlState) -> Color {
+        if state.reduceTransparency {
+            return state.isPressed
+                ? BeddyPalette.solidControlHover
+                : (state.hovered ? BeddyPalette.solidControl : BeddyPalette.solidCard)
+        }
+        return state.hovered || state.isPressed ? BeddyPalette.glassStrong : BeddyPalette.glass
+    }
+
+    private func borderColor(_ state: BeddyControlState) -> Color {
+        if highlighted {
+            return highlightColor.opacity(state.increasedContrast ? 0.95 : 0.55)
+        }
+        return BeddyPalette.borderColor(
+            reduceTransparency: state.reduceTransparency,
+            increasedContrast: state.increasedContrast,
+            hovered: state.hovered
+        )
+    }
+}
+
+struct BeddyChipFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 6
+    var verticalSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = computeRows(maxWidth: proposal.width, subviews: subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height =
+            rows.reduce(CGFloat(0)) { partial, row in
+                partial + row.height
+            } + CGFloat(max(rows.count - 1, 0)) * verticalSpacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = computeRows(maxWidth: bounds.width, subviews: subviews)
+        var y = bounds.minY
+        for row in rows {
+            var x = bounds.minX
+            for item in row.items {
+                let yOffset = (row.height - item.size.height) / 2
+                subviews[item.index].place(
+                    at: CGPoint(x: x, y: y + yOffset),
+                    proposal: ProposedViewSize(item.size)
+                )
+                x += item.size.width + horizontalSpacing
+            }
+            y += row.height + verticalSpacing
+        }
+    }
+
+    private struct RowItem {
+        let index: Int
+        let size: CGSize
+    }
+
+    private struct Row {
+        var items: [RowItem] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func computeRows(maxWidth: CGFloat?, subviews: Subviews) -> [Row] {
+        let limit = maxWidth ?? .infinity
+        var rows: [Row] = []
+        var current = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let candidateWidth =
+                current.items.isEmpty ? size.width : current.width + horizontalSpacing + size.width
+            if !current.items.isEmpty, candidateWidth > limit {
+                rows.append(current)
+                current = Row()
+            }
+            current.items.append(RowItem(index: index, size: size))
+            current.width =
+                current.items.count == 1 ? size.width : current.width + horizontalSpacing + size.width
+            current.height = max(current.height, size.height)
+        }
+        if !current.items.isEmpty {
+            rows.append(current)
+        }
+        return rows
+    }
+}
+
 struct BeddyWeekdayChipStyle: ButtonStyle {
     let selected: Bool
     var tint: Color = BeddyPalette.blue
@@ -434,10 +542,12 @@ struct BeddyWeekdayChipStyle: ButtonStyle {
         BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.97, disabledOpacity: 0.42) { state in
             configuration.label
                 .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(selected ? BeddyPalette.ink : BeddyPalette.muted)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 6)
-                .frame(minWidth: 58, minHeight: 30)
+                .frame(minWidth: 48, minHeight: 30)
                 .background {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(backgroundColor(state))

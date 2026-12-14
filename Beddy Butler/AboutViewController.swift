@@ -39,7 +39,6 @@ struct AboutBeddyButlerView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var copiedVersion = false
     @State private var copyAttempt: UUID?
-    @State private var hoveringVersion = false
 
     private var increasedContrast: Bool { contrast == .increased }
 
@@ -87,6 +86,7 @@ struct AboutBeddyButlerView: View {
                     .tracking(-0.7)
                     .foregroundStyle(BeddyPalette.ink)
                     .padding(.top, 24)
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("about.title")
 
                 Text("A gracious last call for the evening.")
@@ -113,29 +113,8 @@ struct AboutBeddyButlerView: View {
                             .monospacedDigit()
                             .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.muted)
                     }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 7)
-                    .background(
-                        reduceTransparency
-                            ? (hoveringVersion ? BeddyPalette.solidControl : BeddyPalette.solidCard)
-                            : (hoveringVersion ? BeddyPalette.glassStrong : BeddyPalette.glass),
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(
-                                copiedVersion
-                                    ? BeddyPalette.success.opacity(increasedContrast ? 0.95 : 0.55)
-                                    : BeddyPalette.borderColor(
-                                        reduceTransparency: reduceTransparency,
-                                        increasedContrast: increasedContrast,
-                                        hovered: hoveringVersion
-                                    ),
-                                lineWidth: increasedContrast ? 1.5 : 1
-                            )
-                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BeddyCapsuleButtonStyle(highlighted: copiedVersion))
                 .task(id: copyAttempt) {
                     guard copyAttempt != nil else { return }
                     try? await Task.sleep(for: .seconds(1.8))
@@ -143,7 +122,6 @@ struct AboutBeddyButlerView: View {
                     copyAttempt = nil
                     copiedVersion = false
                 }
-                .onHover { hoveringVersion = $0 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: copiedVersion)
                 .help("Copy version and build number for support reports.")
                 .accessibilityLabel(ApplicationMetadata.versionDescription)

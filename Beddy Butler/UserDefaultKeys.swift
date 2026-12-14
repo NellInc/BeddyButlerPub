@@ -170,6 +170,7 @@ final class AppSettings: ObservableObject {
     nonisolated static let defaultFrequencyMinutes = 8.0
     nonisolated static let defaultVoiceVolume = 0.8
     nonisolated static let currentOnboardingVersion = 1
+    nonisolated static let restoringDefaultsUserInfoKey = "restoringDefaults"
 
     @Published private(set) var startSeconds: Int
     @Published private(set) var bedSeconds: Int
@@ -609,44 +610,117 @@ final class AppSettings: ObservableObject {
         defaults.removeObject(forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
     }
 
-    func updateTonightOverrideStartSeconds(_ value: Int, at date: Date = Date()) {
+    func updateTonightOverrideStartSeconds(
+        _ value: Int,
+        at date: Date = Date(),
+        calendar: Calendar = .autoupdatingCurrent
+    ) {
         let normalized = Self.clampSeconds(value)
         guard normalized != tonightOverrideStartSeconds else { return }
         tonightOverrideStartSeconds = normalized
-        if let anchor = tonightOverrideDate {
-            tonightOverrideAfterMidnight = resolveTonightOverrideAfterMidnight(
-                anchor: anchor,
-                startSeconds: normalized,
-                bedSeconds: tonightOverrideBedSeconds,
-                at: date
-            )
-            defaults.set(
-                tonightOverrideAfterMidnight,
-                forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue
-            )
-        }
+        reconcileTonightOverrideAnchorAndAfterMidnight(at: date, calendar: calendar)
         defaults.set(Double(normalized), forKey: UserDefaultKeys.tonightOverrideStartTimeValue.rawValue)
         announceChange()
     }
 
-    func updateTonightOverrideBedSeconds(_ value: Int, at date: Date = Date()) {
+    func updateTonightOverrideBedSeconds(
+        _ value: Int,
+        at date: Date = Date(),
+        calendar: Calendar = .autoupdatingCurrent
+    ) {
         let normalized = Self.clampSeconds(value)
         guard normalized != tonightOverrideBedSeconds else { return }
         tonightOverrideBedSeconds = normalized
-        if let anchor = tonightOverrideDate {
-            tonightOverrideAfterMidnight = resolveTonightOverrideAfterMidnight(
-                anchor: anchor,
-                startSeconds: tonightOverrideStartSeconds,
-                bedSeconds: normalized,
-                at: date
-            )
-            defaults.set(
-                tonightOverrideAfterMidnight,
-                forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue
-            )
-        }
+        reconcileTonightOverrideAnchorAndAfterMidnight(at: date, calendar: calendar)
         defaults.set(Double(normalized), forKey: UserDefaultKeys.tonightOverrideBedTimeValue.rawValue)
         announceChange()
+    }
+
+    private func reconcileTonightOverrideAnchorAndAfterMidnight(at date: Date, calendar: Calendar) {
+        guard let anchor = tonightOverrideCalendarDate?.date(calendar: calendar) else { return }
+        let startSeconds = tonightOverrideStartSeconds
+        let bedSeconds = tonightOverrideBedSeconds
+
+        // An early-morning adjustment (e.g. 00:30-01:30 set at 00:15) belongs to the night that
+        // just passed rather than shadowing that evening's distinct regular window (e.g. 21:30-23:00).
+        if calendar.isDate(date, inSameDayAs: anchor),
+            startSeconds < bedSeconds,
+            isDistinctEarlyMorningWindow(
+                on: anchor,
+                startSeconds: startSeconds,
+                bedSeconds: bedSeconds,
+                calendar: calendar
+            ),
+            let overrideEnd = WallClockDateResolver.date(seconds: bedSeconds, on: anchor, calendar: calendar),
+            date < overrideEnd,
+            let previousDay = calendar.date(byAdding: .day, value: -1, to: anchor)
+        {
+            let previousCalendarDate = LocalCalendarDate(date: previousDay, calendar: calendar)
+            tonightOverrideCalendarDate = previousCalendarDate
+            tonightOverrideAfterMidnight = true
+            defaults.set(previousCalendarDate.storedValue, forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
+            defaults.set(true, forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue)
+            return
+        }
+
+        // If an early-morning override that was anchored to yesterday (whose own regular window
+        // already ended) is later edited back to evening hours, target tonight's calendar day.
+        if let nextDay = calendar.date(byAdding: .day, value: 1, to: anchor),
+            calendar.isDate(date, inSameDayAs: nextDay),
+            startSeconds >= 12 * 3_600
+        {
+            let previousRegularEnded: Bool
+            if let regular = weeklySchedule(oneNightOverride: nil).times(for: anchor, calendar: calendar),
+                regular.bed != regular.start,
+                let regularEnd = WallClockDateResolver.date(
+                    seconds: regular.bed,
+                    on: regular.bed < regular.start ? nextDay : anchor,
+                    calendar: calendar
+                )
+            {
+                previousRegularEnded = regularEnd <= date
+            } else {
+                previousRegularEnded = true
+            }
+            if previousRegularEnded {
+                let todayCalendarDate = LocalCalendarDate(date: date, calendar: calendar)
+                tonightOverrideCalendarDate = todayCalendarDate
+                tonightOverrideAfterMidnight = false
+                defaults.set(todayCalendarDate.storedValue, forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
+                defaults.set(false, forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue)
+                return
+            }
+        }
+
+        tonightOverrideAfterMidnight = resolveTonightOverrideAfterMidnight(
+            anchor: anchor,
+            startSeconds: startSeconds,
+            bedSeconds: bedSeconds,
+            at: date,
+            calendar: calendar
+        )
+        defaults.set(
+            tonightOverrideAfterMidnight,
+            forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue
+        )
+    }
+
+    private func isDistinctEarlyMorningWindow(
+        on anchor: Date,
+        startSeconds: Int,
+        bedSeconds: Int,
+        calendar: Calendar
+    ) -> Bool {
+        guard startSeconds < bedSeconds, bedSeconds <= 12 * 3_600,
+            let regular = weeklySchedule(oneNightOverride: nil).times(for: anchor, calendar: calendar),
+            regular.start != regular.bed,
+            regular.start >= 12 * 3_600,
+            let overrideEnd = WallClockDateResolver.date(seconds: bedSeconds, on: anchor, calendar: calendar),
+            let regularStart = WallClockDateResolver.date(seconds: regular.start, on: anchor, calendar: calendar)
+        else {
+            return false
+        }
+        return regularStart.timeIntervalSince(overrideEnd) >= 6 * 3_600
     }
 
     private func resolveTonightOverrideAfterMidnight(
@@ -725,6 +799,17 @@ final class AppSettings: ObservableObject {
             let nextDay = calendar.date(byAdding: .day, value: 1, to: anchor)
         else {
             return nil
+        }
+        if !tonightOverrideAfterMidnight,
+            isDistinctEarlyMorningWindow(
+                on: anchor,
+                startSeconds: tonightOverrideStartSeconds,
+                bedSeconds: tonightOverrideBedSeconds,
+                calendar: calendar
+            ),
+            let overrideEnd = tonightOverrideEnd(calendar: calendar)
+        {
+            return overrideEnd
         }
         var expiry = max(tonightOverrideEnd(calendar: calendar) ?? anchor, calendar.startOfDay(for: nextDay))
         // Keep an in-progress post-midnight equal-time edit alive until that wall-clock mark passes.
@@ -877,7 +962,7 @@ final class AppSettings: ObservableObject {
         defaults.removeObject(forKey: UserDefaultKeys.mutedUntil.rawValue)
         defaults.removeObject(forKey: UserDefaultKeys.lastVisualNudgeAt.rawValue)
         persistAll()
-        announceChange()
+        announceChange(restoringDefaults: true)
     }
 
     func finishWindow(until date: Date) {
@@ -1070,8 +1155,14 @@ final class AppSettings: ObservableObject {
         defaults.set(mutedWholeWindow, forKey: UserDefaultKeys.mutedWholeWindow.rawValue)
     }
 
-    private func announceChange() {
-        NotificationCenter.default.post(name: .beddySettingsDidChange, object: self)
+    private func announceChange(restoringDefaults: Bool = false) {
+        let userInfo: [AnyHashable: Any]? =
+            restoringDefaults ? [Self.restoringDefaultsUserInfoKey: true] : nil
+        NotificationCenter.default.post(
+            name: .beddySettingsDidChange,
+            object: self,
+            userInfo: userInfo
+        )
     }
 
     private static func finiteDate(_ object: Any?) -> Date? {
@@ -1173,14 +1264,26 @@ final class AppSettings: ObservableObject {
         min(max(value, 1), 28)
     }
 
+    private static func isBidiControlScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x061C, 0x200E...0x200F, 0x202A...0x202E, 0x2066...0x2069:
+            return true
+        default:
+            return false
+        }
+    }
+
     private static func readScheduleName(_ value: String?, fallback: String) -> String {
         guard let value else { return fallback }
         var sanitized = ""
         sanitized.reserveCapacity(min(value.count, 30))
         var pendingSpace = false
-        // Replace control characters and line/paragraph separators with single spaces while
-        // preserving format characters such as emoji ZWJ (\u{200D}) and RTL scripts.
+        // Replace control characters and line/paragraph separators with single spaces, and strip
+        // Unicode BiDi control overrides/isolates while preserving ZWJ (\u{200D}) and RTL scripts.
         for scalar in value.unicodeScalars {
+            if isBidiControlScalar(scalar) {
+                continue
+            }
             let category = scalar.properties.generalCategory
             if category == .control || category == .lineSeparator || category == .paragraphSeparator {
                 pendingSpace = true
