@@ -25,7 +25,8 @@ APEX_URL = "https://beddybutler.com/"
 APP_STORE_LOOKUP = "https://itunes.apple.com/lookup?id=1197329062&country=gb"
 GITHUB_REPOSITORY_API = "https://api.github.com/repos/NellInc/beddybutlerpub"
 EXPECTED_BUNDLE_ID = "com.nellwatson.Beddy-Butler"
-LIVE_APP_VERSION = "2.0.6"
+PREVIOUS_LIVE_APP_VERSION = "2.0.6"
+LIVE_APP_VERSION = "2.0.7"
 EXPECTED_MINIMUM_OS = "13.0"
 MAX_RESPONSE_BYTES = 50 * 1024 * 1024
 
@@ -269,8 +270,12 @@ def project_marketing_version() -> str:
 
 
 def default_app_store_versions() -> set[str]:
-    """The live version, or the project version once that update is approved."""
-    return {LIVE_APP_VERSION, project_marketing_version()}
+    """The cached or live version, or the project version once that update is approved."""
+    return {
+        PREVIOUS_LIVE_APP_VERSION,
+        LIVE_APP_VERSION,
+        project_marketing_version(),
+    }
 
 
 def validate_app_store(
@@ -384,8 +389,9 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--app-store-version",
         help=(
-            "require exactly this App Store version; by default the live "
-            f"{LIVE_APP_VERSION} or the project MARKETING_VERSION is accepted"
+            "require exactly this App Store version; by default the cached "
+            f"{PREVIOUS_LIVE_APP_VERSION}, live {LIVE_APP_VERSION}, or the "
+            "project MARKETING_VERSION is accepted"
         ),
     )
     return parser.parse_args()

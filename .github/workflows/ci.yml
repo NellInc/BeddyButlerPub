@@ -89,8 +89,8 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/BeddyButlerEvidence/release-build.txt"
           python3 Tools/validate_app_bundle.py \
             "$RUNNER_TEMP/BeddyButlerRelease/Build/Products/Release/Beddy Butler.app" \
-            --version 2.0.7 \
-            --build 619 \
+            --version 2.0.8 \
+            --build 620 \
             --require-universal \
             2>&1 | tee "$RUNNER_TEMP/BeddyButlerEvidence/bundle-validation.txt"
       - name: Upload validation evidence

@@ -38,8 +38,8 @@ After producing a Release application bundle, validate its identity, resources, 
 ```sh
 python3 Tools/validate_app_bundle.py \
   "/path/to/Beddy Butler.app" \
-  --version 2.0.7 \
-  --build 619 \
+  --version 2.0.8 \
+  --build 620 \
   --require-universal
 ```
 
