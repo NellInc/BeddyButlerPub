@@ -8,10 +8,12 @@ import base64
 import difflib
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import wave
 
@@ -397,6 +399,8 @@ def align_and_build_vtt(s: requests.Session) -> None:
             print(f'Using cached ASR alignment ({len(d.get("words", []))} words)', flush=True)
 
     if not use_cached:
+        if s is None:
+            s = make_session()
         run_ffmpeg(['-y', '-i', str(narr_wav), '-ar', '24000', '-ac', '1', '-b:a', '96k', str(narr_mp3)])
         raw = narr_mp3.read_bytes()
         payload = {
@@ -542,8 +546,95 @@ def align_and_build_vtt(s: requests.Session) -> None:
     write_json(SCRATCH / 'chapters.json', {'duration': total_dur, 'total_frames': mix_manifest['total_frames_30fps'], 'chapters': chapters})
     write_json(ROOT / 'chapters.json', {'duration': total_dur, 'total_frames': mix_manifest['total_frames_30fps'], 'chapters': chapters})
 
+    # Load mono/stereo 16-bit PCM narration waveform to refine Whisper 0-ms cue onsets and leading silence valleys.
+    narr_samples = None
+    narr_sr = 24000
+    narr_ch = 1
+    if narr_wav.exists():
+        with wave.open(str(narr_wav), 'rb') as wf:
+            narr_sr = wf.getframerate()
+            narr_ch = wf.getnchannels()
+            if wf.getsampwidth() == 2:
+                raw_pcm = wf.readframes(wf.getnframes())
+                narr_samples = struct.unpack(f'<{len(raw_pcm) // 2}h', raw_pcm)
+
+    def narr_rms_db(t_video_s: float, win: float = 0.02) -> float:
+        if narr_samples is None:
+            return -99.0
+        t_narr = t_video_s - offset
+        i0 = max(0, int(t_narr * narr_sr) * narr_ch)
+        i1 = min(len(narr_samples), int((t_narr + win) * narr_sr) * narr_ch)
+        if i1 <= i0:
+            return -99.0
+        s2 = sum(x * x for x in narr_samples[i0:i1]) / (i1 - i0)
+        return 10.0 * math.log10(s2 / (32768.0 ** 2) + 1e-12)
+
+    def refine_cue_onset(w0: dict, prev_speech_end: float) -> float:
+        start_t = w0['start']
+        if narr_samples is None:
+            return start_t
+        # Whisper sometimes collapses a cue-leading word to a 0-ms timestamp at the word's end.
+        # Walk backwards across voiced energy (tolerating <= 80ms stop-consonant dip) to locate speech onset.
+        if (w0['end'] - w0['start']) < 0.01:
+            t_min = max(prev_speech_end + 0.06, start_t - 0.65)
+            t = start_t
+            earliest = start_t
+            silent_run = 0
+            while t > t_min:
+                t -= 0.01
+                if narr_rms_db(t, 0.02) >= -38.0:
+                    earliest = t
+                    silent_run = 0
+                else:
+                    silent_run += 1
+                    if silent_run >= 9:
+                        break
+            return earliest
+        # Conversely, Whisper can attach a preceding pause onto a long cue-leading word.
+        # If there is a clear silence valley (>= 100ms below -40 dBFS) after start_t, advance to voice onset.
+        if (w0['end'] - w0['start']) >= 0.35:
+            t = start_t
+            limit = w0['end'] - 0.10
+            valley_steps = 0
+            while t < limit:
+                db = narr_rms_db(t, 0.02)
+                if db < -40.0:
+                    valley_steps += 1
+                elif valley_steps >= 10:
+                    return t
+                else:
+                    valley_steps = 0
+                t += 0.01
+        return start_t
+
+    def wrap_two_lines(text_out: str) -> str:
+        if len(text_out) <= 42:
+            return text_out
+        mid = len(text_out) // 2
+        spaces = [m.start() for m in re.finditer(r' ', text_out)]
+        valid = [p for p in spaces if p <= 42 and (len(text_out) - p - 1) <= 42]
+        candidates = valid or spaces
+        if not candidates:
+            return text_out
+        phrase_starters = ('in ', 'for ', 'with ', 'and ', 'or ', 'so ', 'from ', 'until ', 'without ', 'offering ')
+        dangling_ends = {'a', 'an', 'the', 'to', 'of', 'in', 'for', 'from', 'with', 'and', 'or', 'your', 'you', 'menu'}
+
+        def score(pos: int) -> float:
+            pen = float(abs(pos - mid))
+            left, right = text_out[:pos], text_out[pos + 1:]
+            if left.endswith((',', ';', ':')):
+                pen -= 8.0
+            if right.lower().startswith(phrase_starters):
+                pen -= 7.5
+            if left.split()[-1].lower() in dangling_ends:
+                pen += 8.0
+            return pen
+
+        split_at = min(candidates, key=score)
+        return text_out[:split_at] + '\n' + text_out[split_at + 1:]
+
     # Group aligned words into balanced 2-line captions (<= 42 chars/line, breaking cleanly on paragraph/sentence/clause/pause boundaries)
-    cues = []
+    groups = []
     cur = []
     for idx, w in enumerate(aligned):
         cur.append(w)
@@ -555,23 +646,54 @@ def align_and_build_vtt(s: requests.Session) -> None:
         ends_clause = bool(re.search(r'[,;]$', w['word'])) and len(joined) >= 34
         too_long = len(joined) >= 68 or (w['end'] - cur[0]['start']) >= 4.4
         if para_break or ends_sentence or ends_clause or next_gap >= 0.45 or too_long:
-            text_out = joined
-            if len(text_out) > 42:
-                mid = len(text_out) // 2
-                spaces = [m.start() for m in re.finditer(r' ', text_out)]
-                if spaces:
-                    split_at = min(spaces, key=lambda pos: abs(pos - mid))
-                    text_out = text_out[:split_at] + '\n' + text_out[split_at + 1:]
-            cues.append({
-                'start': max(0.0, cur[0]['start'] - 0.04),
-                'end': min(total_dur - 0.05, w['end'] + 0.14),
-                'text': text_out,
-            })
+            groups.append(cur)
             cur = []
+
+    # Merge ultra-short orphan splits (< 0.90s and <= 2 words, e.g. breath-split fragments) within the same paragraph.
+    merged_groups = []
+    gi = 0
+    while gi < len(groups):
+        g = groups[gi]
+        txt = ' '.join(x['word'] for x in g)
+        dur = (g[-1]['end'] + 0.14) - (g[0]['start'] - 0.04)
+        if dur < 0.90 and len(g) <= 2:
+            ends_sent = bool(re.search(r'[.?!:]$', g[-1]['word']))
+            if (
+                ends_sent
+                and merged_groups
+                and merged_groups[-1][-1]['para'] == g[0]['para']
+                and not re.search(r'[.?!:]$', merged_groups[-1][-1]['word'])
+                and len(' '.join(x['word'] for x in merged_groups[-1]) + ' ' + txt) <= 72
+            ):
+                merged_groups[-1] = merged_groups[-1] + g
+                gi += 1
+                continue
+            if (
+                not ends_sent
+                and gi + 1 < len(groups)
+                and groups[gi + 1][0]['para'] == g[-1]['para']
+                and len(txt + ' ' + ' '.join(x['word'] for x in groups[gi + 1])) <= 72
+            ):
+                groups[gi + 1] = g + groups[gi + 1]
+                gi += 1
+                continue
+        merged_groups.append(g)
+        gi += 1
+
+    cues = []
+    for ci, g in enumerate(merged_groups):
+        prev_speech_end = merged_groups[ci - 1][-1]['end'] if ci > 0 else 0.0
+        onset = refine_cue_onset(g[0], prev_speech_end)
+        joined = ' '.join(x['word'] for x in g)
+        cues.append({
+            'start': max(0.0, round(onset - 0.04, 3)),
+            'end': min(total_dur - 0.05, round(g[-1]['end'] + 0.14, 3)),
+            'text': wrap_two_lines(joined),
+        })
 
     for i in range(len(cues) - 1):
         if cues[i]['end'] > cues[i + 1]['start'] - 0.02:
-            cues[i]['end'] = max(cues[i]['start'] + 0.25, cues[i + 1]['start'] - 0.02)
+            cues[i]['end'] = max(cues[i]['start'] + 0.25, round(cues[i + 1]['start'] - 0.02, 3))
 
     vtt_lines = ['WEBVTT', '']
     for i, c in enumerate(cues, 1):
@@ -613,7 +735,7 @@ def main():
     if args.scratch:
         SCRATCH = pathlib.Path(args.scratch)
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    s = make_session() if args.step in ('all', 'narration', 'music', 'align') else None
+    s = make_session() if args.step in ('all', 'narration', 'music') else None
     if args.step in ('all', 'narration'):
         synthesize_narration(s)
     if args.step in ('all', 'music'):

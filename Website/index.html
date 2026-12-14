@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Beddy Butler, a gentler way to go to bed</title>
   <meta name="description" content="Bedtime reminders from a rather persistent butler. Choose a voice, a silent badge or both in your Mac menu bar. Free for all. For macOS 13 and later.">
   <meta name="theme-color" content="#071328">
@@ -12,7 +13,7 @@
   <link rel="icon" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261214-4">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261214-5">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Beddy Butler">
   <meta property="og:description" content="Three original voices, a silent badge and a bedtime that suits your week. Free for Mac.">
@@ -138,16 +139,16 @@
         <h2 id="explainer-title">A tour of the night shift.</h2>
       </div>
       <div class="explainer-frame">
-        <video id="explainer-video" src="/assets/beddy-butler-explainer.mp4?v=20261214-2" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp?v=20261214-2" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
-          <track kind="captions" src="/assets/beddy-butler-explainer.vtt?v=20261214-2" srclang="en" label="English">
-          <a href="/assets/beddy-butler-explainer.mp4?v=20261214-2">Open the film as an MP4</a>.
+        <video id="explainer-video" src="/assets/beddy-butler-explainer.mp4?v=20261214-3" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp?v=20261214-3" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
+          <track kind="captions" src="/assets/beddy-butler-explainer.vtt?v=20261214-3" srclang="en" label="English">
+          <a href="/assets/beddy-butler-explainer.mp4?v=20261214-3">Open the film as an MP4</a>.
         </video>
         <button class="explainer-overlay" id="explainer-overlay" type="button" aria-label="Play the Beddy Butler explainer film, 3 minutes 22 seconds" hidden>
           <span class="explainer-play-btn" aria-hidden="true"><svg class="ui-icon" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
           <span class="explainer-duration" aria-hidden="true">3:22</span>
         </button>
       </div>
-      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4?v=20261214-2">Open the MP4 directly</a>.</p>
+      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4?v=20261214-3">Open the MP4 directly</a>.</p>
       <details class="explainer-transcript">
         <summary>Read the video transcript</summary>
         <div class="explainer-transcript-copy">
@@ -280,8 +281,8 @@
     <nav aria-label="Footer navigation"><a href="/accessibility/">Accessibility</a><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="/press/">Press</a></nav>
     <p>© 2015–2026 Nell Watson Inc. Made for night owls with mornings ahead.</p>
   </footer>
-  <script src="/assets/samples.js" defer></script>
-  <script src="/assets/explainer.js?v=7" defer></script>
+  <script src="/assets/samples.js?v=2" defer></script>
+  <script src="/assets/explainer.js?v=8" defer></script>
   <script src="/assets/avatar-rig/website.js?v=4" defer></script>
 </body>
 </html>

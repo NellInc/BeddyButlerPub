@@ -3,6 +3,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const HTMLMediaElement = {
+  NETWORK_EMPTY: 0,
+  NETWORK_IDLE: 1,
+  NETWORK_LOADING: 2,
+  NETWORK_NO_SOURCE: 3
+};
 const statuses = new Map();
 const progresses = new Map();
 const retries = new Map();
@@ -16,7 +22,7 @@ const players = ["shy", "insistent", "zombie"].map(name => {
     addEventListener(k, f) { this.handlers[k] = f; }
   });
   retries.set(id, { hidden: true, handlers: {}, addEventListener(k, f) { this.handlers[k] = f; } });
-  return { id, error: null, ended: false, paused: true, currentTime: 0, duration: 8, handlers: {},
+  return { id, error: null, networkState: HTMLMediaElement.NETWORK_IDLE, loadCalls: 0, ended: false, paused: true, currentTime: 0, duration: 8, handlers: {},
     addEventListener(k, f) { const prior = this.handlers[k]; this.handlers[k] = () => { prior?.(); f(); }; },
     // Browser order: pause() fires "pause", then rejects a still-pending play() with AbortError.
     pause() {
@@ -24,7 +30,7 @@ const players = ["shy", "insistent", "zombie"].map(name => {
       const pending = this.pending; this.pending = null;
       pending?.reject(Object.assign(new Error("The play() request was interrupted by a call to pause()."), { name: "AbortError" }));
     },
-    load() { this.error = null; },
+    load() { this.loadCalls += 1; this.error = null; this.networkState = HTMLMediaElement.NETWORK_IDLE; },
     play() {
       this.paused = false; this.handlers.play();
       return new Promise((resolve, reject) => {
@@ -44,7 +50,7 @@ const document = {
   addEventListener(k, f) { docHandlers[k] = f; }
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../Website/assets/samples.js"), "utf8"), {
-  document, window: { addEventListener(k,f) { winHandlers[k] = f; } }
+  document, window: { addEventListener(k,f) { winHandlers[k] = f; } }, HTMLMediaElement
 });
 const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
 const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.get(id).hidden;
@@ -102,11 +108,32 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   winHandlers.pagehide();
   await settle();
   assert.ok(players.every(p => p.paused && quiet(p.id)));
-  players[1].error = { code: 4 }; players[1].handlers.error();
+  players[1].error = { code: 4 }; players[1].networkState = HTMLMediaElement.NETWORK_NO_SOURCE; players[1].handlers.error();
   assert.match(statuses.get("sample-insistent-status").textContent, /could not play/);
   assert.equal(retries.get("sample-insistent").hidden, false);
   retries.get("sample-insistent").handlers.click();
   assert.equal(retries.get("sample-insistent").hidden, true);
+  // Clicking the primary "Hear sample" toggle after a transient failure reloads and recovers cleanly.
+  players[0].pause();
+  players[0].error = { code: 4 }; players[0].networkState = HTMLMediaElement.NETWORK_NO_SOURCE; players[0].handlers.error();
+  assert.match(statuses.get("sample-shy-status").textContent, /could not play/);
+  assert.equal(retries.get("sample-shy").hidden, false);
+  const priorShyLoads = players[0].loadCalls;
+  shyToggle.handlers.click();
+  await settle();
+  assert.equal(players[0].loadCalls, priorShyLoads + 1, "primary toggle must call load() after sample.error");
+  assert.equal(players[0].error, null);
+  assert.equal(players[0].paused, false);
+  assert.equal(retries.get("sample-shy").hidden, true);
+  assert.equal(statuses.get("sample-shy-status").textContent, "");
+  // Primary toggle also reloads when networkState === NETWORK_NO_SOURCE even if error is null.
+  shyToggle.handlers.click();
+  players[0].networkState = HTMLMediaElement.NETWORK_NO_SOURCE;
+  const loadsBeforeNoSource = players[0].loadCalls;
+  shyToggle.handlers.click();
+  await settle();
+  assert.equal(players[0].loadCalls, loadsBeforeNoSource + 1, "primary toggle must call load() on NETWORK_NO_SOURCE");
+  assert.equal(players[0].paused, false);
   document.hidden = true; docHandlers.visibilitychange();
   assert.ok(players.every(p => p.paused));
   await players[0].play(); winHandlers.pagehide();

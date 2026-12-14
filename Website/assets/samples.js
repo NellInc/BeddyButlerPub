@@ -1,6 +1,7 @@
 "use strict";
 // Original audio stays local to this site; playback always requires a user action.
 const samples = [...document.querySelectorAll("audio")];
+const NETWORK_NO_SOURCE = typeof HTMLMediaElement !== "undefined" ? HTMLMediaElement.NETWORK_NO_SOURCE : 3;
 for (const sample of samples) {
   const status = document.getElementById(`${sample.id}-status`);
   const progress = document.getElementById(`${sample.id}-progress`);
@@ -43,8 +44,15 @@ for (const sample of samples) {
     sample.hidden = true;
     updateToggle();
     toggle.addEventListener("click", () => {
-      if (sample.paused) sample.play().catch(playFailed);
-      else sample.pause();
+      if (sample.paused) {
+        if (sample.error || sample.networkState === NETWORK_NO_SOURCE) {
+          say("Loading sample…");
+          sample.load();
+        }
+        sample.play().catch(playFailed);
+      } else {
+        sample.pause();
+      }
     });
     for (const event of ["play", "pause", "ended", "error"]) sample.addEventListener(event, updateToggle);
   }

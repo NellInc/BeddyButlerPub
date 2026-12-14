@@ -11,6 +11,7 @@ single-threaded in its own OS address space, completely eliminating the macOS
 CoreGraphics concurrent-thread path/edge cache glitch bug.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import pathlib
@@ -46,7 +47,10 @@ def main() -> None:
     ap.add_argument("--stills-only", action="store_true")
     ap.add_argument("--skip-stills", action="store_true")
     ap.add_argument("--encoder", choices=("libx264", "videotoolbox"), default="libx264")
-    ap.add_argument("--preset", default="fast")
+    ap.add_argument("--preset", default="veryfast")
+    ap.add_argument("--gop-frames", type=int, default=150)
+    ap.add_argument("--reuse-tail-from", default="")
+    ap.add_argument("--reuse-tail-frame", type=int, default=0)
     ap.add_argument("--bin", default="")
     ap.add_argument("--scratch", default=SCRATCH_DEFAULT)
     ap.add_argument("--out-mp4", default="")
@@ -109,86 +113,118 @@ def main() -> None:
             return
 
         workers = max(1, min(8, args.workers))
+        gop = max(30, args.gop_frames)
+        render_until = total_frames
+        tail_mp4 = None
+        if args.reuse_tail_from and args.reuse_tail_frame > 0:
+            if args.reuse_tail_frame % gop != 0:
+                raise ValueError("--reuse-tail-frame must be a multiple of --gop-frames")
+            render_until = min(total_frames, args.reuse_tail_frame)
+        chunks = [(s, min(render_until, s + gop)) for s in range(0, render_until, gop)]
         print(
-            f"Launching {workers} isolated single-threaded renderer processes "
-            f"({total_frames} frames / {duration_s:.3f}s, encoder={args.encoder}, preset={args.preset}) -> {out_mp4}",
+            f"Rendering {len(chunks)} closed-GOP chunks across {workers} isolated processes "
+            f"({render_until}/{total_frames} frames, encoder={args.encoder}, preset={args.preset}) -> {out_mp4}",
             file=sys.stderr,
             flush=True,
         )
-        shards = [
-            subprocess.Popen(
-                [
-                    str(bin_path),
-                    "--pipe",
-                    "--shard", str(k), str(workers),
-                    "--repo", str(repo),
-                    "--scratch", str(scratch),
-                ],
-                stdout=subprocess.PIPE,
-                bufsize=0,
-            )
-            for k in range(workers)
-        ]
 
         tmp_vid = scratch / f"build-vid-{os.getpid()}.mp4"
         tmp_mp4 = scratch / f"build-tmp-{os.getpid()}.mp4"
         if args.encoder == "videotoolbox":
             video_args = [
                 "-c:v", "h264_videotoolbox", "-b:v", "1100k", "-maxrate", "3400k", "-bufsize", "6800k",
-                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "nv12", "-g", "150",
-                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "nv12", "-g", str(gop),
+                "-video_track_timescale", "15360",
+                "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
             ]
         else:
             video_args = [
-                "-c:v", "libx264", "-preset", args.preset, "-crf", "18", "-maxrate", "3400k", "-bufsize", "6800k",
-                "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
-                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", "150",
-                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                "-c:v", "libx264", "-threads", "2", "-preset", args.preset, "-crf", "18", "-maxrate", "3400k", "-bufsize", "6800k",
+                "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1:colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off",
+                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", str(gop),
+                "-video_track_timescale", "15360",
+                "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
             ]
-        # Stage 1: video-only raw pipe encode with unbuffered pipes avoids ffmpeg multi-input
-        # demuxer interleaving backpressure on high-load hosts.
-        ff_cmd = [
-            FFMPEG, "-hide_banner", "-v", "error", "-y",
-            "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", "30", "-i", "-",
-            *video_args,
-            "-an", "-sn",
-            str(tmp_vid),
-        ]
-        ff = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE, bufsize=0)
 
-        try:
-            for f in range(total_frames):
-                slot = f % workers
-                frame_buf = read_exact(shards[slot].stdout, FRAME_BYTES)
-                ff.stdin.write(frame_buf)
-                if (f + 1) % 300 == 0 or f + 1 == total_frames:
-                    pct = (f + 1) * 100.0 / total_frames
-                    print(f"Encoded {f + 1}/{total_frames} frames ({pct:.1f}%)", file=sys.stderr, flush=True)
-        finally:
-            if ff.stdin:
-                ff.stdin.close()
+        chunk_dir = tmpdir / "chunks"
+        chunk_dir.mkdir(parents=True, exist_ok=True)
+        completed = 0
 
-        rc_ff = ff.wait()
-        if rc_ff != 0:
-            tmp_vid.unlink(missing_ok=True)
-            raise RuntimeError(f"ffmpeg video encode exited with code {rc_ff}")
-        for k, sp in enumerate(shards):
-            rc = sp.wait()
-            if rc != 0:
-                tmp_vid.unlink(missing_ok=True)
-                raise RuntimeError(f"Shard {k} exited with code {rc}")
+        def render_chunk(idx_bounds: tuple[int, tuple[int, int]]) -> pathlib.Path:
+            nonlocal completed
+            idx, (f0, f1) = idx_bounds
+            raw_path = chunk_dir / f"chunk-{idx:03d}.bgra"
+            mp4_path = chunk_dir / f"chunk-{idx:03d}.mp4"
+            try:
+                subprocess.run(
+                    [
+                        str(bin_path),
+                        "--range", str(f0), str(f1),
+                        "--raw-out", str(raw_path),
+                        "--repo", str(repo),
+                        "--scratch", str(scratch),
+                    ],
+                    check=True,
+                )
+                subprocess.run(
+                    [
+                        FFMPEG, "-nostdin", "-hide_banner", "-v", "error", "-y",
+                        "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", "30",
+                        "-i", str(raw_path),
+                        *video_args,
+                        "-an", "-sn",
+                        str(mp4_path),
+                    ],
+                    check=True,
+                )
+            finally:
+                raw_path.unlink(missing_ok=True)
+            completed += 1
+            done_frames = min(total_frames, completed * gop)
+            print(f"Encoded chunk {completed}/{len(chunks)} (~{done_frames}/{total_frames} frames)", file=sys.stderr, flush=True)
+            return mp4_path
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            chunk_mp4s = list(pool.map(render_chunk, enumerate(chunks)))
+
+        if args.reuse_tail_from and render_until < total_frames:
+            tail_mp4 = chunk_dir / "tail.mp4"
+            tail_start_s = render_until / 30.0
+            subprocess.run(
+                [
+                    FFMPEG, "-nostdin", "-hide_banner", "-v", "error", "-y",
+                    "-ss", f"{tail_start_s:.6f}",
+                    "-i", str(args.reuse_tail_from),
+                    "-c:v", "copy", "-an", "-sn",
+                    str(tail_mp4),
+                ],
+                check=True,
+            )
+            chunk_mp4s.append(tail_mp4)
+
+        concat_list = chunk_dir / "concat.txt"
+        concat_list.write_text("".join(f"file '{p}'\n" for p in chunk_mp4s), encoding="utf-8")
+        subprocess.run(
+            [
+                FFMPEG, "-nostdin", "-hide_banner", "-v", "error", "-y",
+                "-f", "concat", "-safe", "0", "-i", str(concat_list),
+                "-c:v", "copy", "-an", "-sn",
+                str(tmp_vid),
+            ],
+            check=True,
+        )
 
         # Stage 2: lossless stream-copy mux with AAC audio, mov_text captions, Rec.709 colr, and +faststart.
         mux_cmd = [
-            FFMPEG, "-hide_banner", "-v", "error", "-y",
+            FFMPEG, "-nostdin", "-hide_banner", "-v", "error", "-y",
             "-i", str(tmp_vid),
             "-i", str(mix_wav),
             "-i", str(vtt_src),
             "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
             "-c:v", "copy",
-            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+            "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-            "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English",
+            "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English", "-metadata:s:s:0", "handler_name=English",
             "-metadata", "title=Beddy Butler: Your Gracious Last Call for the Evening",
             "-t", f"{duration_s:.3f}", "-movflags", "+faststart+write_colr",
             str(tmp_mp4),

@@ -899,7 +899,7 @@ func drawChrome(_ ctx: CGContext, t: Double, assets: Assets, showProgressBar: Bo
     }
 }
 
-// MARK: - Chapter 01: Opening Film Title & 2016 -> 2026 Revival (0.00 - 24.08s)
+// MARK: - Chapter 01: Opening Film Title & 2016 -> 2026 Revival (0.00 - 25.13s)
 // Intentionally distinct from the website Hero directly above the player:
 // opens with a centered nocturnal title sequence, live macOS menu bar preview,
 // three-butler ensemble framing, and the 2016 -> 2026 decade revival arc.
@@ -1018,7 +1018,7 @@ func renderScene01(_ ctx: CGContext, t: Double, assets: Assets) {
     }
 }
 
-// MARK: - Chapter 02: Quietly in Your Menu Bar (22.66 - 41.47s)
+// MARK: - Chapter 02: Quietly in Your Menu Bar (25.13 - 45.16s)
 
 func renderScene02(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T02_START, T02_END)
@@ -1086,7 +1086,7 @@ func renderScene02(_ ctx: CGContext, t: Double, assets: Assets) {
     }
 }
 
-// MARK: - Chapter 03: Three Personalities & Progressive Mode (41.47 - 80.71s)
+// MARK: - Chapter 03: Three Personalities & Progressive Mode (45.16 - 88.19s)
 
 func renderScene03(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T03_START, T03_END)
@@ -1202,7 +1202,7 @@ func renderScene03(_ ctx: CGContext, t: Double, assets: Assets) {
     }
 }
 
-// MARK: - Chapter 04: Flexible Schedules for Real Lives (80.71 - 106.31s)
+// MARK: - Chapter 04: Flexible Schedules for Real Lives (88.19 - 113.80s)
 
 func renderScene04(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T04_START, T04_END)
@@ -1307,7 +1307,7 @@ func renderScene04(_ ctx: CGContext, t: Double, assets: Assets) {
                       title: "Beddy Butler · Schedules", assets: assets, alpha: a * pr, accent: C_WARM)
 }
 
-// MARK: - Chapter 05: One-Night Freedom & Time-Zone Resilience (106.31 - 132.32s)
+// MARK: - Chapter 05: One-Night Freedom & Time-Zone Resilience (113.80 - 141.19s)
 
 func renderScene05(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T05_START, T05_END)
@@ -1402,7 +1402,7 @@ func renderScene05(_ ctx: CGContext, t: Double, assets: Assets) {
     }
 }
 
-// MARK: - Chapter 06: Accessible by Design (132.32 - 159.20s)
+// MARK: - Chapter 06: Accessible by Design (141.19 - 174.91s)
 
 func renderScene06(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T06_START, T06_END)
@@ -1503,7 +1503,7 @@ func renderScene06(_ ctx: CGContext, t: Double, assets: Assets) {
                       title: "Persistent Visual Nudge", badge: "2 waiting", assets: assets, alpha: a * pr, accent: C_WARM)
 }
 
-// MARK: - Chapter 07: Completely Free, Private & Sandboxed (159.20 - 171.77s)
+// MARK: - Chapter 07: Completely Free, Private & Sandboxed (174.91 - 191.20s)
 
 func renderScene07(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T07_START, T07_END)
@@ -1560,7 +1560,7 @@ func renderScene07(_ ctx: CGContext, t: Double, assets: Assets) {
                       title: "Beddy Butler · Privacy", assets: assets, alpha: a * pr, accent: C_SUCCESS)
 }
 
-// MARK: - Chapter 08: Serene Closing & Invitation (171.77 - 183.47s)
+// MARK: - Chapter 08: Serene Closing & Invitation (191.20 - 201.633s)
 
 func renderScene08(_ ctx: CGContext, t: Double, assets: Assets) {
     let a = sceneAlpha(t, T08_START, T08_END, fadeIn: 0.65, fadeOut: 1.1)
@@ -1665,8 +1665,11 @@ var repoDir = ""
 var scratchDir = ""
 var outDir = ""
 var posterPath = ""
+var rawOutPath = ""
 var shardIndex = 0
 var shardCount = 1
+var rangeStart = 0
+var rangeEnd = TOTAL_FRAMES
 
 let argv = CommandLine.arguments
 var argi = 1
@@ -1674,6 +1677,11 @@ while argi < argv.count {
     switch argv[argi] {
     case "--stills": mode = "stills"
     case "--pipe": mode = "pipe"
+    case "--range":
+        mode = "range"
+        argi += 1; rangeStart = max(0, Int(argv[argi]) ?? 0)
+        argi += 1; rangeEnd = min(TOTAL_FRAMES, Int(argv[argi]) ?? TOTAL_FRAMES)
+    case "--raw-out": argi += 1; rawOutPath = argv[argi]
     case "--repo": argi += 1; repoDir = argv[argi]
     case "--scratch": argi += 1; scratchDir = argv[argi]
     case "--out": argi += 1; outDir = argv[argi]
@@ -1733,6 +1741,30 @@ if mode == "stills" {
     }
     let dt = Date().timeIntervalSince(t0)
     fputs(String(format: "Rendered %d stills in %.2fs (%.1f ms/frame)\n", samples.count, dt, (dt / Double(samples.count)) * 1000.0), stderr)
+} else if mode == "range" {
+    let outFd: Int32
+    if rawOutPath.isEmpty {
+        outFd = FileHandle.standardOutput.fileDescriptor
+    } else {
+        outFd = open(rawOutPath, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        if outFd < 0 {
+            fputs("Failed to open raw output file: \(rawOutPath)\n", stderr)
+            exit(1)
+        }
+    }
+    defer { if !rawOutPath.isEmpty { close(outFd) } }
+    for f in rangeStart..<rangeEnd {
+        autoreleasepool { renderFrame(ctx, frame: f, backdrop: backdrop, assets: assets) }
+        var written = 0
+        while written < byteCount {
+            let n = write(outFd, buffer.advanced(by: written), byteCount - written)
+            if n <= 0 {
+                fputs("Write failed at frame \(f)\n", stderr)
+                exit(1)
+            }
+            written += n
+        }
+    }
 } else if mode == "pipe" {
     // Strictly single-threaded CoreGraphics rendering within this process.
     // Multi-core parallelism happens across isolated OS processes via --shard k N.

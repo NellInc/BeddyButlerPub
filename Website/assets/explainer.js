@@ -111,6 +111,12 @@ if (video && overlay) {
     if (errorNote) errorNote.hidden = true;
     for (const audio of document.querySelectorAll("audio")) {
       if (!audio.paused) audio.pause();
+      if (typeof audio.currentTime === "number" && audio.currentTime !== 0) audio.currentTime = 0;
+      const progress = audio.id ? document.getElementById(`${audio.id}-progress`) : null;
+      if (progress) {
+        progress.value = 0;
+        progress.hidden = true;
+      }
     }
   });
 

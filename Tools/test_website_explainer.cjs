@@ -66,8 +66,15 @@ function createHarness(options = {}) {
       };
 
   const audioEvents = makeEmitter();
+  const audioProgress = {
+    id: "sample-shy-progress",
+    hidden: true,
+    value: 0
+  };
   const audio = {
+    id: "sample-shy",
     paused: true,
+    currentTime: 0,
     pauseCalls: 0,
     addEventListener: audioEvents.addEventListener,
     dispatch: audioEvents.dispatch,
@@ -113,7 +120,8 @@ function createHarness(options = {}) {
   const elements = new Map([
     ["explainer-video", video],
     ["explainer-overlay", overlay],
-    ["explainer-error", errorNote]
+    ["explainer-error", errorNote],
+    ["sample-shy-progress", audioProgress]
   ]);
 
   const document = {
@@ -155,6 +163,7 @@ function createHarness(options = {}) {
     overlay,
     errorNote,
     audio,
+    audioProgress,
     document,
     window: windowObj,
     focusCalls,
@@ -325,7 +334,7 @@ function createHarness(options = {}) {
 
   // 5. Playback interactions: play event, audio exclusivity, ended, seeking, and page/tab pause.
   {
-    const { video, overlay, audio, document, window: win } = createHarness({
+    const { video, overlay, audio, audioProgress, document, window: win } = createHarness({
       error: null,
       networkState: HTMLMediaElement.NETWORK_IDLE
     });
@@ -333,12 +342,18 @@ function createHarness(options = {}) {
     assert.equal(video.controls, false);
 
     audio.paused = false;
+    audio.currentTime = 4.2;
+    audioProgress.hidden = false;
+    audioProgress.value = 53;
     overlay.dispatch("click");
     await settle();
     assert.equal(video.paused, false);
     assert.equal(overlay.hidden, true);
     assert.equal(video.controls, true, "native controls enabled during playback");
     assert.equal(audio.paused, true, "playing explainer pauses playing audio samples");
+    assert.equal(audio.currentTime, 0, "playing explainer resets audio sample currentTime to 0");
+    assert.equal(audioProgress.value, 0, "playing explainer resets sample progress value to 0");
+    assert.equal(audioProgress.hidden, true, "playing explainer hides sample progress bar");
 
     audio.paused = false;
     audio.dispatch("play");
