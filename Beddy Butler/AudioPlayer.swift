@@ -44,17 +44,16 @@ enum ButlerPersonality: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    init(storedValue: String?) {
-        guard let storedValue else {
-            self = .shy
-            return
+    static func parse(storedValue: String?) -> ButlerPersonality? {
+        guard let storedValue else { return nil }
+        return Self.allCases.first {
+            $0.rawValue.caseInsensitiveCompare(storedValue) == .orderedSame
+                || $0.title.caseInsensitiveCompare(storedValue) == .orderedSame
         }
+    }
 
-        self =
-            Self.allCases.first {
-                $0.rawValue.caseInsensitiveCompare(storedValue) == .orderedSame
-                    || $0.title.caseInsensitiveCompare(storedValue) == .orderedSame
-            } ?? .shy
+    init(storedValue: String?, fallback: ButlerPersonality = .shy) {
+        self = Self.parse(storedValue: storedValue) ?? fallback
     }
 }
 
@@ -174,32 +173,43 @@ final class AudioPlayer: AudioPlaying {
                 }
                 return discovered
             }()
-        guard let clip = clipSelector.next(for: personality, from: clips) else {
+        guard !clips.isEmpty else {
             throw AudioPlayerError.noClips(personality)
         }
 
-        do {
-            let nextPlayer = try AVAudioPlayer(contentsOf: clip)
-            nextPlayer.volume = Self.amplitude(forSliderPosition: volume)
-            guard nextPlayer.prepareToPlay(), nextPlayer.play() else {
-                throw AudioPlayerError.playbackRefused(clip)
+        var failed: Set<URL> = []
+        var lastError: Error?
+        while failed.count < clips.count {
+            let candidates = failed.isEmpty ? clips : clips.filter { !failed.contains($0) }
+            guard let clip = clipSelector.next(for: personality, from: candidates) else {
+                break
             }
-            let previous = player
-            player = nextPlayer
-            selectedVoice = personality
-            if let previous, previous.isPlaying {
-                fadeOutAndStop(previous)
+            do {
+                let nextPlayer = try AVAudioPlayer(contentsOf: clip)
+                nextPlayer.volume = Self.amplitude(forSliderPosition: volume)
+                guard nextPlayer.prepareToPlay(), nextPlayer.play() else {
+                    throw AudioPlayerError.playbackRefused(clip)
+                }
+                let previous = player
+                player = nextPlayer
+                selectedVoice = personality
+                if let previous, previous.isPlaying {
+                    fadeOutAndStop(previous)
+                }
+                return clip
+            } catch let error as AudioPlayerError {
+                logger.error("Could not play \(clip.lastPathComponent, privacy: .public)")
+                failed.insert(clip)
+                lastError = error
+            } catch {
+                logger.error(
+                    "Could not play \(clip.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+                failed.insert(clip)
+                lastError = AudioPlayerError.playbackFailed(clip, error)
             }
-            return clip
-        } catch let error as AudioPlayerError {
-            logger.error("Could not play \(clip.lastPathComponent, privacy: .public)")
-            throw error
-        } catch {
-            logger.error(
-                "Could not play \(clip.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
-            throw AudioPlayerError.playbackFailed(clip, error)
         }
+        throw lastError ?? AudioPlayerError.noClips(personality)
     }
 
     func updateVolume(_ volume: Double) {

@@ -632,4 +632,113 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         settings.updateMaximumPersonality(.insistent)
         XCTAssertEqual(posts, 1)
     }
+
+    @MainActor
+    func testFutureTonightOverrideIsClearedAndNotPending() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let dec14 = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 20)))
+
+        for futureValue in ["2026-12-16", "2030-06-15", "9999-12-31"] {
+            let defaults = freshDefaults()
+            defaults.set(futureValue, forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
+            defaults.set(Double(21 * 3_600), forKey: UserDefaultKeys.tonightOverrideStartTimeValue.rawValue)
+            defaults.set(Double(23 * 3_600), forKey: UserDefaultKeys.tonightOverrideBedTimeValue.rawValue)
+            let settings = AppSettings(defaults: defaults)
+
+            XCTAssertFalse(settings.tonightOverridePending(at: dec14, calendar: utc), futureValue)
+            XCTAssertFalse(settings.tonightOverrideIsActive(at: dec14, calendar: utc), futureValue)
+            settings.clearExpiredTonightOverride(at: dec14, calendar: utc)
+            XCTAssertNil(settings.tonightOverrideDate, futureValue)
+            XCTAssertNil(defaults.object(forKey: UserDefaultKeys.tonightOverrideDate.rawValue), futureValue)
+        }
+
+        // Westward Date-Line flight: enabled at 22:00 Dec 15 in UTC+14, then evaluated in UTC-11 (Dec 14).
+        var kiritimati = Calendar(identifier: .gregorian)
+        kiritimati.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        var pagoPago = Calendar(identifier: .gregorian)
+        pagoPago.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Pago_Pago"))
+        let flightInstant = try XCTUnwrap(
+            kiritimati.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 22))
+        )
+        let flightSettings = AppSettings(defaults: freshDefaults())
+        flightSettings.enableTonightOverride(on: flightInstant, calendar: kiritimati)
+        XCTAssertTrue(flightSettings.tonightOverridePending(at: flightInstant, calendar: kiritimati))
+        XCTAssertFalse(flightSettings.tonightOverridePending(at: flightInstant, calendar: pagoPago))
+        flightSettings.clearExpiredTonightOverride(at: flightInstant, calendar: pagoPago)
+        XCTAssertNil(flightSettings.tonightOverrideDate)
+
+        // Valid active early-morning override (anchored yesterday) must remain pending and intact.
+        let overnightSettings = AppSettings(defaults: freshDefaults())
+        overnightSettings.updateStartSeconds(22 * 3_600)
+        overnightSettings.updateBedSeconds(2 * 3_600)
+        let dec15Early = try XCTUnwrap(
+            utc.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 0, minute: 30))
+        )
+        overnightSettings.enableTonightOverride(on: dec15Early, calendar: utc)
+        XCTAssertTrue(overnightSettings.tonightOverridePending(at: dec15Early, calendar: utc))
+        overnightSettings.clearExpiredTonightOverride(at: dec15Early, calendar: utc)
+        XCTAssertNotNil(overnightSettings.tonightOverrideDate)
+    }
+
+    @MainActor
+    func testScheduleNamesSanitizeNewlinesAndControlCharsWhilePreservingEmojiAndUnicode() {
+        let defaults = freshDefaults()
+        defaults.set("Night\n\n\n\n\nShift", forKey: UserDefaultKeys.primaryScheduleName.rawValue)
+        defaults.set("  Late\r\n\tHour\u{2028}Plan\u{2029} ", forKey: UserDefaultKeys.alternateScheduleName.rawValue)
+
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.primaryScheduleName, "Night Shift")
+        XCTAssertEqual(settings.alternateScheduleName, "Late Hour Plan")
+
+        XCTAssertEqual(settings.updatePrimaryScheduleName("\n\r\t\u{0000}"), "Regular")
+        XCTAssertEqual(settings.updateAlternateScheduleName("A\u{0000}B\n\nC"), "A B C")
+
+        // Preserve ZWJ family emoji, RTL Arabic, and CJK while capping at 30 grapheme clusters.
+        let family30 = String(repeating: "👨‍👩‍👧‍👦", count: 30)
+        XCTAssertEqual(settings.updatePrimaryScheduleName(family30 + "👨‍👩‍👧‍👦"), family30)
+        XCTAssertEqual(settings.primaryScheduleName.count, 30)
+        XCTAssertTrue(settings.primaryScheduleName.unicodeScalars.contains("\u{200D}"))
+
+        let arabic = "مناوبة\nالليل"
+        XCTAssertEqual(settings.updateAlternateScheduleName(arabic), "مناوبة الليل")
+    }
+
+    @MainActor
+    func testCorruptUserDefaultsRecoverSafelyWithoutSkippingOnboarding() {
+        let defaults = freshDefaults()
+        defaults.set("corrupt-personality", forKey: UserDefaultKeys.maximumPersonality.rawValue)
+        defaults.set(Data([0xFF, 0x00, 0xAB]), forKey: UserDefaultKeys.startTimeValue.rawValue)
+        defaults.set(Double.nan, forKey: UserDefaultKeys.bedTimeValue.rawValue)
+        defaults.set(Double.infinity, forKey: UserDefaultKeys.alternateStartTimeValue.rawValue)
+        defaults.set(-Double.infinity, forKey: UserDefaultKeys.alternateBedTimeValue.rawValue)
+        defaults.set(true, forKey: UserDefaultKeys.frequency.rawValue)
+        defaults.set(true, forKey: UserDefaultKeys.voiceVolume.rawValue)
+        defaults.set(true, forKey: UserDefaultKeys.snoozeMinutes.rawValue)
+        defaults.set("unknown-sound", forKey: UserDefaultKeys.selectedSound.rawValue)
+        defaults.set(Data([0x01]), forKey: UserDefaultKeys.progressive.rawValue)
+
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.maximumPersonality, .zombie)
+        XCTAssertEqual(settings.startSeconds, AppSettings.defaultStartSeconds)
+        XCTAssertEqual(settings.bedSeconds, AppSettings.defaultBedSeconds)
+        XCTAssertEqual(settings.alternateStartSeconds, AppSettings.defaultStartSeconds)
+        XCTAssertEqual(settings.alternateBedSeconds, AppSettings.defaultBedSeconds)
+        XCTAssertEqual(settings.frequencyMinutes, AppSettings.defaultFrequencyMinutes)
+        XCTAssertEqual(settings.voiceVolume, AppSettings.defaultVoiceVolume)
+        XCTAssertEqual(settings.snoozeMinutes, 30)
+        XCTAssertEqual(settings.personality, .shy)
+        XCTAssertFalse(settings.hasCompletedOnboarding)
+        XCTAssertFalse(settings.hasActivatedSchedule)
+
+        // Bool(true) in startTimeValue / bedTimeValue must also fall back to defaults instead of 1s.
+        let boolDefaults = freshDefaults()
+        boolDefaults.set(true, forKey: UserDefaultKeys.startTimeValue.rawValue)
+        boolDefaults.set(false, forKey: UserDefaultKeys.bedTimeValue.rawValue)
+        let boolSettings = AppSettings(defaults: boolDefaults)
+        XCTAssertEqual(boolSettings.startSeconds, AppSettings.defaultStartSeconds)
+        XCTAssertEqual(boolSettings.bedSeconds, AppSettings.defaultBedSeconds)
+        XCTAssertFalse(boolSettings.hasCompletedOnboarding)
+        XCTAssertFalse(boolSettings.hasActivatedSchedule)
+    }
 }

@@ -1,5 +1,9 @@
 import AppKit
+import ApplicationServices
 import Foundation
+import ServiceManagement
+import SwiftUI
+import UserNotifications
 import XCTest
 
 @testable import Beddy_Butler
@@ -565,4 +569,422 @@ final class BeddyButlerWallClockTests: XCTestCase {
         let data = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
+
+    func testWallClockRoundTripsAllMinutesOnSpringForwardDays() throws {
+        let springCases: [(zone: String, year: Int, month: Int, day: Int)] = [
+            ("America/New_York", 2026, 3, 8),
+            ("Europe/London", 2026, 3, 29),
+            ("America/Santiago", 2026, 9, 6),
+        ]
+        for item in springCases {
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = try XCTUnwrap(TimeZone(identifier: item.zone))
+            let springDay = try XCTUnwrap(
+                cal.date(from: DateComponents(year: item.year, month: item.month, day: item.day, hour: 12))
+            )
+
+            for minute in 0..<1_440 {
+                let seconds = minute * 60
+                let defaultDate = WallClockTime.date(for: seconds, calendar: cal)
+                XCTAssertEqual(
+                    WallClockTime.seconds(from: defaultDate, calendar: cal),
+                    seconds,
+                    "Default picker date failed minute \(minute) in \(item.zone)"
+                )
+                let explicitDate = WallClockTime.date(for: seconds, relativeTo: springDay, calendar: cal)
+                XCTAssertEqual(
+                    WallClockTime.seconds(from: explicitDate, calendar: cal),
+                    seconds,
+                    "Explicit spring-forward date failed minute \(minute) in \(item.zone)"
+                )
+            }
+        }
+    }
+
+    func testLocalizedScheduleTextCacheRespectsHourCycleFlipsAndLocaleChanges() {
+        let us12 = Locale(identifier: "en_US@hours=h12")
+        let us24 = Locale(identifier: "en_US@hours=h23")
+        let gb24 = Locale(identifier: "en_GB")
+        let gb12 = Locale(identifier: "en_GB@hours=h12")
+        XCTAssertNotEqual(
+            LocalizedScheduleText.hourFormatSignature(for: us12),
+            LocalizedScheduleText.hourFormatSignature(for: us24)
+        )
+        XCTAssertNotEqual(
+            LocalizedScheduleText.hourFormatSignature(for: gb24),
+            LocalizedScheduleText.hourFormatSignature(for: gb12)
+        )
+
+        // Same base localeIdentifier + timeZoneIdentifier with flipped hourFormat must not reuse stale formatter.
+        let testCache = LocalizedScheduleText.FormatterCache(observeLocaleChanges: false)
+        let utc = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let date = Date(timeIntervalSince1970: 1_700_001_000)  // 22:30 UTC
+        var builds = 0
+
+        let key12 = LocalizedScheduleText.CacheKey(
+            kind: "time:short",
+            localeIdentifier: "en_US",
+            timeZoneIdentifier: utc.identifier,
+            calendarIdentifier: "",
+            hourFormat: "oneToTwelve|h a"
+        )
+        let key24 = LocalizedScheduleText.CacheKey(
+            kind: "time:short",
+            localeIdentifier: "en_US",
+            timeZoneIdentifier: utc.identifier,
+            calendarIdentifier: "",
+            hourFormat: "zeroToTwentyThree|HH"
+        )
+        let formatted12 = testCache.string(from: date, key: key12) {
+            builds += 1
+            let formatter = DateFormatter()
+            formatter.locale = us12
+            formatter.timeZone = utc
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+        let formatted24 = testCache.string(from: date, key: key24) {
+            builds += 1
+            let formatter = DateFormatter()
+            formatter.locale = us24
+            formatter.timeZone = utc
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+        XCTAssertEqual(builds, 2)
+        XCTAssertTrue(formatted12.contains("10:30"), formatted12)
+        XCTAssertTrue(formatted24.contains("22:30"), formatted24)
+
+        // Posting NSLocale.currentLocaleDidChangeNotification must invalidate cached entries immediately.
+        let observingCache = LocalizedScheduleText.FormatterCache(observeLocaleChanges: true)
+        var observedBuilds = 0
+        _ = observingCache.string(from: date, key: key12) {
+            observedBuilds += 1
+            let formatter = DateFormatter()
+            formatter.locale = us12
+            formatter.timeZone = utc
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+        XCTAssertEqual(observedBuilds, 1)
+        NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+        _ = observingCache.string(from: date, key: key12) {
+            observedBuilds += 1
+            let formatter = DateFormatter()
+            formatter.locale = us24
+            formatter.timeZone = utc
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+        XCTAssertEqual(observedBuilds, 2)
+    }
+
+    @MainActor
+    func testAlternateScheduleWeekdaysWarningDetectsEmptyAndDisjointSelections() {
+        let emptyWarning = PreferencesView.alternateScheduleWeekdaysWarning(
+            activeWeekdays: Set(1...7),
+            alternateWeekdays: [],
+            primaryScheduleName: "Regular",
+            alternateScheduleName: "Weekend"
+        )
+        XCTAssertNotNil(emptyWarning)
+        XCTAssertTrue(emptyWarning?.contains("Regular") == true)
+
+        let disjointWarning = PreferencesView.alternateScheduleWeekdaysWarning(
+            activeWeekdays: [1, 2, 3, 4, 5],
+            alternateWeekdays: [6, 7],
+            primaryScheduleName: "Regular",
+            alternateScheduleName: "Weekend"
+        )
+        XCTAssertNotNil(disjointWarning)
+        XCTAssertTrue(disjointWarning?.contains("Weekend") == true)
+
+        let noActiveWarning = PreferencesView.alternateScheduleWeekdaysWarning(
+            activeWeekdays: [],
+            alternateWeekdays: [6, 7],
+            primaryScheduleName: "Regular",
+            alternateScheduleName: "Alternate"
+        )
+        XCTAssertNotNil(noActiveWarning)
+
+        XCTAssertNil(
+            PreferencesView.alternateScheduleWeekdaysWarning(
+                activeWeekdays: [1, 2, 3, 4, 5, 6],
+                alternateWeekdays: [6, 7],
+                primaryScheduleName: "Regular",
+                alternateScheduleName: "Weekend"
+            )
+        )
+    }
+
+    func testAccessibilityPaletteTokensMeetWCAGAndSeparateAllFourModes() throws {
+        func rgba(_ color: Color) throws -> (r: Double, g: Double, b: Double, a: Double) {
+            let srgb = try XCTUnwrap(NSColor(color).usingColorSpace(.sRGB))
+            return (
+                Double(srgb.redComponent),
+                Double(srgb.greenComponent),
+                Double(srgb.blueComponent),
+                Double(srgb.alphaComponent)
+            )
+        }
+        func composite(_ fg: Color, over bg: (Double, Double, Double)) throws -> (Double, Double, Double) {
+            let c = try rgba(fg)
+            return (
+                c.r * c.a + bg.0 * (1 - c.a),
+                c.g * c.a + bg.1 * (1 - c.a),
+                c.b * c.a + bg.2 * (1 - c.a)
+            )
+        }
+        func luminance(_ rgb: (Double, Double, Double)) -> Double {
+            func lin(_ channel: Double) -> Double {
+                channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * lin(rgb.0) + 0.7152 * lin(rgb.1) + 0.0722 * lin(rgb.2)
+        }
+        func contrast(_ c1: (Double, Double, Double), _ c2: (Double, Double, Double)) -> Double {
+            let l1 = luminance(c1)
+            let l2 = luminance(c2)
+            return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        }
+
+        let nightDeep = try composite(BeddyPalette.nightDeep, over: (0, 0, 0))
+        let night = try composite(BeddyPalette.night, over: (0, 0, 0))
+        let glass = try composite(BeddyPalette.glass, over: night)
+        let solidCard = try composite(BeddyPalette.solidCard, over: (0, 0, 0))
+        let solidControl = try composite(BeddyPalette.solidControl, over: (0, 0, 0))
+        let solidControlHover = try composite(BeddyPalette.solidControlHover, over: (0, 0, 0))
+        let solidDestructive = try composite(BeddyPalette.solidDestructive, over: (0, 0, 0))
+        let solidDestructiveHover = try composite(BeddyPalette.solidDestructiveHover, over: (0, 0, 0))
+
+        // Surface elevation separation under Reduce Transparency.
+        XCTAssertGreaterThanOrEqual(contrast(solidCard, nightDeep), 1.5)
+        XCTAssertGreaterThanOrEqual(contrast(solidControl, solidCard), 1.5)
+        XCTAssertGreaterThanOrEqual(contrast(solidControlHover, solidControl), 1.3)
+        XCTAssertGreaterThanOrEqual(contrast(solidDestructiveHover, solidDestructive), 1.3)
+
+        // WCAG 1.4.11 (>= 3.0:1) for High Contrast borders and progress track on all adjacent surfaces.
+        for surface in [nightDeep, night, glass, solidCard, solidControl] {
+            let hcLine = try composite(BeddyPalette.lineStrong, over: surface)
+            XCTAssertGreaterThanOrEqual(contrast(hcLine, surface), 3.0)
+        }
+        for surface in [nightDeep, solidCard, solidControl] {
+            let hcSolid = try composite(BeddyPalette.lineStrongSolid, over: surface)
+            XCTAssertGreaterThanOrEqual(contrast(hcSolid, surface), 3.0)
+        }
+        XCTAssertGreaterThanOrEqual(
+            contrast(try composite(BeddyPalette.progressTrackHighContrast, over: (0, 0, 0)), nightDeep),
+            3.0
+        )
+
+        // Text legibility (WCAG AA >= 4.5:1) on solid Reduce Transparency surfaces.
+        for textColor in [
+            BeddyPalette.ink, BeddyPalette.muted, BeddyPalette.cardEyebrow,
+            BeddyPalette.blue, BeddyPalette.danger, BeddyPalette.warm,
+            BeddyPalette.violet, BeddyPalette.success,
+        ] {
+            XCTAssertGreaterThanOrEqual(contrast(try composite(textColor, over: solidCard), solidCard), 4.5)
+        }
+        XCTAssertGreaterThanOrEqual(contrast(try composite(BeddyPalette.ink, over: solidControl), solidControl), 4.5)
+        XCTAssertGreaterThanOrEqual(
+            contrast(try composite(BeddyPalette.danger, over: solidDestructive), solidDestructive),
+            4.5
+        )
+        XCTAssertGreaterThanOrEqual(
+            contrast(try composite(BeddyPalette.danger, over: solidDestructiveHover), solidDestructiveHover),
+            4.5
+        )
+
+        // All 4 accessibility modes produce distinct border tokens while Normal Dark remains unchanged.
+        let normal = BeddyPalette.borderColor(reduceTransparency: false, increasedContrast: false)
+        let rtOnly = BeddyPalette.borderColor(reduceTransparency: true, increasedContrast: false)
+        let hcOnly = BeddyPalette.borderColor(reduceTransparency: false, increasedContrast: true)
+        let both = BeddyPalette.borderColor(reduceTransparency: true, increasedContrast: true)
+        XCTAssertEqual(normal, BeddyPalette.line)
+        XCTAssertEqual(
+            BeddyPalette.borderColor(reduceTransparency: false, increasedContrast: false, hovered: true),
+            BeddyPalette.lineHover
+        )
+        XCTAssertEqual(Set([normal, rtOnly, hcOnly, both]).count, 4)
+    }
+
+    @MainActor
+    func testDisclosureRowsReachFullCardInnerTrailingEdge() throws {
+        // Wake SwiftUI's in-process accessibility bridge so AXDisclosureTriangle frames populate.
+        var axWarmup: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(getpid()),
+            kAXChildrenAttribute as CFString,
+            &axWarmup
+        )
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        let defaults = makeIsolatedDefaults(prefix: "BeddyButlerDisclosureTests")
+        let settings = AppSettings(defaults: defaults)
+        settings.completeOnboarding()
+        let scheduler = ButlerTimer(settings: settings, audioPlayer: SilentTestAudioPlayer())
+        defer { scheduler.invalidateTimers() }
+        let login = LoginItemManager(service: SilentTestLoginService())
+        let notifications = LocalNotificationManager(center: SilentTestNotificationCenter(), settings: settings)
+
+        let size = NSSize(width: 720, height: 1_800)
+        let origin = NSScreen.main?.visibleFrame.origin ?? .zero
+        let panel = NSPanel(
+            contentRect: NSRect(origin: origin, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.isReleasedWhenClosed = false
+        panel.isRestorable = false
+        panel.hidesOnDeactivate = false
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.alphaValue = 0.01
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+        defer { panel.close() }
+
+        let host = NSHostingView(
+            rootView: PreferencesView(
+                settings: settings,
+                scheduler: scheduler,
+                loginItemManager: login,
+                notificationManager: notifications,
+                captureAllSections: false
+            )
+        )
+        host.appearance = NSAppearance(named: .darkAqua)
+        host.frame = NSRect(origin: .zero, size: size)
+        panel.contentView = host
+        panel.orderBack(nil)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+
+        func firstScrollView(in view: NSView) -> NSScrollView? {
+            if let sv = view as? NSScrollView { return sv }
+            for sub in view.subviews {
+                if let found = firstScrollView(in: sub) { return found }
+            }
+            return nil
+        }
+
+        let scrollView = try XCTUnwrap(firstScrollView(in: host))
+        let docView = try XCTUnwrap(scrollView.documentView)
+        let docRect = docView.convert(docView.bounds, to: nil)
+        // Outer section padding (26pt) + BeddyCard inner padding (18pt) = 44pt.
+        let innerRight = docRect.maxX - 44.0
+
+        var queue: [AnyObject] = [panel]
+        var seen = Set<ObjectIdentifier>()
+        var disclosureRects: [String: NSRect] = [:]
+        while !queue.isEmpty {
+            let obj = queue.removeFirst()
+            guard seen.insert(ObjectIdentifier(obj)).inserted else { continue }
+            let identifier = obj.accessibilityIdentifier?() ?? ""
+            if identifier == "tonight.override.disclosure" || identifier == "schedule.weekPreview",
+                let frame = obj.accessibilityFrame?(),
+                frame.width > 0
+            {
+                disclosureRects[identifier] = panel.convertFromScreen(frame)
+            }
+            if let children = (obj as? NSWindow)?.accessibilityChildren() {
+                queue.append(contentsOf: children.map { $0 as AnyObject })
+            }
+            if let view = obj as? NSView {
+                if let children = view.accessibilityChildren() {
+                    queue.append(contentsOf: children.map { $0 as AnyObject })
+                }
+                queue.append(contentsOf: view.subviews)
+            } else if let children = obj.accessibilityChildren?() {
+                queue.append(contentsOf: children.map { $0 as AnyObject })
+            }
+        }
+
+        let overrideRect = try XCTUnwrap(disclosureRects["tonight.override.disclosure"])
+        let previewRect = try XCTUnwrap(disclosureRects["schedule.weekPreview"])
+        XCTAssertGreaterThanOrEqual(overrideRect.maxX, innerRight - 0.5)
+        XCTAssertGreaterThanOrEqual(previewRect.maxX, innerRight - 0.5)
+    }
+
+    @MainActor
+    func testTonightPopoverHeightStaysCompactWithAdversarialScheduleNames() throws {
+        func measureHeight(primaryName: String) -> CGFloat {
+            let defaults = makeIsolatedDefaults(prefix: "BeddyButlerPopoverHeight")
+            defaults.set(primaryName, forKey: UserDefaultKeys.primaryScheduleName.rawValue)
+            let settings = AppSettings(defaults: defaults)
+            settings.completeOnboarding()
+            let scheduler = ButlerTimer(settings: settings, audioPlayer: SilentTestAudioPlayer())
+            defer { scheduler.invalidateTimers() }
+            let view = TonightPopoverView(
+                settings: settings,
+                scheduler: scheduler,
+                staticCapture: true,
+                openPreferences: {},
+                openAbout: {},
+                preview: {},
+                acknowledge: {},
+                snooze: {},
+                finishTonight: {},
+                undoFinishTonight: {},
+                togglePause: {},
+                pauseTonight: {},
+                quit: {}
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(x: 0, y: 0, width: 420, height: 1_000)
+            host.layoutSubtreeIfNeeded()
+            return host.fittingSize.height
+        }
+
+        let baselineHeight = measureHeight(primaryName: "Regular")
+        let newlineHeight = measureHeight(primaryName: "Night\n\n\n\n\nShift")
+        let longWideHeight = measureHeight(primaryName: String(repeating: "W", count: 40))
+        XCTAssertEqual(newlineHeight, baselineHeight, accuracy: 1.0)
+        XCTAssertEqual(longWideHeight, baselineHeight, accuracy: 1.0)
+    }
+}
+
+@MainActor
+private final class SilentTestAudioPlayer: AudioPlaying {
+    func play(_ personality: ButlerPersonality, volume: Double) throws -> URL {
+        URL(fileURLWithPath: "/dev/null/test.mp3")
+    }
+    func stop() {}
+}
+
+private final class SilentTestLoginService: LoginItemService {
+    var status: SMAppService.Status = .notRegistered
+    func register() throws {}
+    func unregister() throws {}
+}
+
+@MainActor
+private final class SilentTestNotificationCenter: LocalNotificationCenter {
+    func setDelegate(_ delegate: (any UNUserNotificationCenterDelegate)?) {}
+    func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
+    func requestAuthorization(
+        options: UNAuthorizationOptions,
+        completionHandler: @escaping @Sendable (Bool, (any Error)?) -> Void
+    ) {
+        completionHandler(false, nil)
+    }
+    func getAuthorizationStatus(
+        _ completionHandler: @escaping @Sendable (UNAuthorizationStatus) -> Void
+    ) {
+        completionHandler(.notDetermined)
+    }
+    func add(
+        _ request: UNNotificationRequest,
+        withCompletionHandler completionHandler: @escaping @Sendable ((any Error)?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {}
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {}
 }

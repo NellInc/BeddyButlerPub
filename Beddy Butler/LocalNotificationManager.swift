@@ -247,10 +247,10 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
         // Alerts can outlive their window. Pause from an old alert must never mute the next night.
         if actionIdentifier == Self.pauseAction || actionIdentifier == Self.snoozeAction {
             guard let settings, settings.hasActivatedSchedule, deliveredAt <= now,
-                let window = ScheduleCalculator(calendar: calendar).window(
-                    containingOrAfter: now, schedule: settings.weeklySchedule
+                let span = ScheduleCalculator(calendar: calendar).activeSpan(
+                    containing: now, schedule: settings.weeklySchedule
                 ),
-                window.contains(now), window.contains(deliveredAt)
+                span.contains(deliveredAt)
             else { return }
         }
         handleNotificationAction(actionIdentifier)

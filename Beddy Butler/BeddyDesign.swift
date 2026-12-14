@@ -17,12 +17,51 @@ enum BeddyPalette {
     static let danger = Color(red: 244 / 255, green: 146 / 255, blue: 146 / 255)
     static let glass = Color(red: 15 / 255, green: 31 / 255, blue: 58 / 255).opacity(0.74)
     static let glassStrong = Color(red: 14 / 255, green: 29 / 255, blue: 54 / 255).opacity(0.90)
+    // Opaque elevation surfaces for Reduce Transparency (stepped >= 1.5:1 from backdrop -> card -> control).
+    static let solidWell = Color(red: 14 / 255, green: 26 / 255, blue: 49 / 255)
+    static let solidSubtle = Color(red: 22 / 255, green: 38 / 255, blue: 66 / 255)
+    static let solidCard = Color(red: 30 / 255, green: 49 / 255, blue: 82 / 255)
+    static let solidControl = Color(red: 54 / 255, green: 79 / 255, blue: 118 / 255)
+    static let solidControlHover = Color(red: 70 / 255, green: 98 / 255, blue: 140 / 255)
+    static let solidControlPressed = Color(red: 84 / 255, green: 113 / 255, blue: 156 / 255)
+    static let solidDestructive = Color(red: 72 / 255, green: 24 / 255, blue: 38 / 255)
+    static let solidDestructiveHover = Color(red: 106 / 255, green: 36 / 255, blue: 55 / 255)
+    static let solidDestructivePressed = Color(red: 124 / 255, green: 44 / 255, blue: 66 / 255)
+    static let solidChipBlue = Color(red: 34 / 255, green: 82 / 255, blue: 138 / 255)
+    static let solidChipBlueHover = Color(red: 46 / 255, green: 98 / 255, blue: 158 / 255)
+    static let solidChipWarm = Color(red: 112 / 255, green: 74 / 255, blue: 38 / 255)
+    static let solidChipWarmHover = Color(red: 132 / 255, green: 88 / 255, blue: 46 / 255)
+    static let progressTrackSolid = Color(red: 46 / 255, green: 69 / 255, blue: 106 / 255)
+    static let progressTrackHighContrast = Color(red: 104 / 255, green: 124 / 255, blue: 156 / 255)
     static let line = Color.white.opacity(0.12)
-    static let lineStrong = Color.white.opacity(0.20)
+    static let lineHover = Color.white.opacity(0.20)
+    static let lineSolid = Color(red: 74 / 255, green: 98 / 255, blue: 136 / 255)
+    static let lineSolidHover = Color(red: 104 / 255, green: 132 / 255, blue: 174 / 255)
+    // Meets WCAG 1.4.11 (>= 3.0:1) against nightDeep, night, glass, solidCard, and solidControl.
+    static let lineStrong = Color.white.opacity(0.50)
+    static let lineStrongSolid = Color(red: 152 / 255, green: 174 / 255, blue: 208 / 255)
     static let orbBottom = Color(red: 100 / 255, green: 143 / 255, blue: 228 / 255)
     static let orbGlyph = Color(red: 16 / 255, green: 37 / 255, blue: 66 / 255)
     static let cardEyebrow = Color(red: 145 / 255, green: 170 / 255, blue: 200 / 255)
     static let scheduleTime = Color(red: 219 / 255, green: 232 / 255, blue: 248 / 255)
+
+    static func highContrastBorder(reduceTransparency: Bool) -> Color {
+        reduceTransparency ? lineStrongSolid : lineStrong
+    }
+
+    static func borderColor(
+        reduceTransparency: Bool,
+        increasedContrast: Bool,
+        hovered: Bool = false
+    ) -> Color {
+        if increasedContrast {
+            return highContrastBorder(reduceTransparency: reduceTransparency)
+        }
+        if reduceTransparency {
+            return hovered ? lineSolidHover : lineSolid
+        }
+        return hovered ? lineHover : line
+    }
 }
 
 struct BeddyBackdrop: View {
@@ -76,7 +115,7 @@ struct BeddyCard<Content: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -85,7 +124,10 @@ struct BeddyCard<Content: View>: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
-                    .background(tint.opacity(0.16), in: Circle())
+                    .background(
+                        reduceTransparency ? BeddyPalette.solidWell : tint.opacity(0.16),
+                        in: Circle()
+                    )
                     .accessibilityHidden(true)
 
                 Text(title)
@@ -102,7 +144,7 @@ struct BeddyCard<Content: View>: View {
             ZStack {
                 if reduceTransparency {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(BeddyPalette.night)
+                        .fill(BeddyPalette.solidCard)
                 } else {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(.ultraThinMaterial)
@@ -124,20 +166,22 @@ struct BeddyCard<Content: View>: View {
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
-                    strongEdges
-                        ? AnyShapeStyle(BeddyPalette.lineStrong)
-                        : AnyShapeStyle(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(emphasized ? 0.22 : 0.16),
-                                    BeddyPalette.line,
-                                    Color.white.opacity(0.07),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        ),
-                    lineWidth: 1
+                    increasedContrast
+                        ? AnyShapeStyle(BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency))
+                        : reduceTransparency
+                            ? AnyShapeStyle(BeddyPalette.lineSolid)
+                            : AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(emphasized ? 0.22 : 0.16),
+                                        BeddyPalette.line,
+                                        Color.white.opacity(0.07),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            ),
+                    lineWidth: increasedContrast ? 1.5 : 1
                 )
         }
         .shadow(
@@ -158,22 +202,25 @@ private struct GlassCapsuleModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if reduceTransparency {
             content
-                .background(BeddyPalette.night, in: Capsule())
+                .background(BeddyPalette.solidCard, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(BeddyPalette.lineStrong, lineWidth: 1)
+                    Capsule().strokeBorder(
+                        increasedContrast ? BeddyPalette.lineStrongSolid : BeddyPalette.lineSolid,
+                        lineWidth: increasedContrast ? 1.5 : 1
+                    )
                 }
         } else if #available(macOS 26.0, *) {
             content
                 .glassEffect(.regular.tint(tint.opacity(0.24)), in: Capsule())
                 .overlay {
-                    if strongEdges {
-                        Capsule().strokeBorder(BeddyPalette.lineStrong, lineWidth: 1)
+                    if increasedContrast {
+                        Capsule().strokeBorder(BeddyPalette.lineStrong, lineWidth: 1.5)
                     }
                 }
         } else {
@@ -181,8 +228,8 @@ private struct GlassCapsuleModifier: ViewModifier {
                 .background(.thinMaterial, in: Capsule())
                 .overlay {
                     Capsule().strokeBorder(
-                        strongEdges ? BeddyPalette.lineStrong : BeddyPalette.line,
-                        lineWidth: 1
+                        increasedContrast ? BeddyPalette.lineStrong : BeddyPalette.line,
+                        lineWidth: increasedContrast ? 1.5 : 1
                     )
                 }
         }
@@ -195,7 +242,7 @@ private struct BeddyControlState {
     let isPressed: Bool
     let reduceMotion: Bool
     let reduceTransparency: Bool
-    let strongEdges: Bool
+    let increasedContrast: Bool
 
     var hovered: Bool { isHovering && isEnabled }
 }
@@ -204,6 +251,7 @@ private struct BeddyButtonChrome<Content: View>: View {
     let isPressed: Bool
     let pressedScale: CGFloat
     let disabledOpacity: Double
+    var highContrastDisabledOpacity: Double? = nil
     @ViewBuilder let content: (BeddyControlState) -> Content
 
     @Environment(\.isEnabled) private var isEnabled
@@ -213,17 +261,20 @@ private struct BeddyButtonChrome<Content: View>: View {
     @State private var isHovering = false
 
     var body: some View {
+        let increasedContrast = contrast == .increased
         let state = BeddyControlState(
             isEnabled: isEnabled,
             isHovering: isHovering,
             isPressed: isPressed,
             reduceMotion: reduceMotion,
             reduceTransparency: reduceTransparency,
-            strongEdges: reduceTransparency || contrast == .increased
+            increasedContrast: increasedContrast
         )
+        let resolvedDisabledOpacity =
+            increasedContrast ? (highContrastDisabledOpacity ?? disabledOpacity) : disabledOpacity
         content(state)
             .scaleEffect(isPressed && !reduceMotion ? pressedScale : 1)
-            .opacity(isEnabled ? 1 : disabledOpacity)
+            .opacity(isEnabled ? 1 : resolvedDisabledOpacity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovering)
             .onHover { isHovering = $0 }
     }
@@ -233,7 +284,12 @@ struct BeddyPrimaryButtonStyle: ButtonStyle {
     let glow: Color
 
     func makeBody(configuration: Configuration) -> some View {
-        BeddyButtonChrome(isPressed: configuration.isPressed, pressedScale: 0.98, disabledOpacity: 0.42) { state in
+        BeddyButtonChrome(
+            isPressed: configuration.isPressed,
+            pressedScale: 0.98,
+            disabledOpacity: 0.42,
+            highContrastDisabledOpacity: 0.56
+        ) { state in
             configuration.label
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(BeddyPalette.nightDeep)
@@ -255,7 +311,12 @@ struct BeddyPrimaryButtonStyle: ButtonStyle {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(Color.white.opacity(state.hovered ? 0.8 : 0.55), lineWidth: 1)
+                        .strokeBorder(
+                            state.increasedContrast
+                                ? Color.white
+                                : Color.white.opacity(state.hovered ? 0.8 : 0.55),
+                            lineWidth: state.increasedContrast ? 1.5 : 1
+                        )
                 }
                 .shadow(
                     color: state.reduceTransparency ? .clear : glow.opacity(state.hovered ? 0.34 : 0.24),
@@ -284,14 +345,21 @@ struct BeddySecondaryButtonStyle: ButtonStyle {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(borderColor(state), lineWidth: 1)
+                        .strokeBorder(borderColor(state), lineWidth: state.increasedContrast ? 1.5 : 1)
                 }
         }
     }
 
     private func backgroundColor(_ state: BeddyControlState) -> Color {
         if state.reduceTransparency {
-            return state.hovered && !destructive ? BeddyPalette.nightLifted : BeddyPalette.night
+            if destructive {
+                return state.isPressed
+                    ? BeddyPalette.solidDestructivePressed
+                    : (state.hovered ? BeddyPalette.solidDestructiveHover : BeddyPalette.solidDestructive)
+            }
+            return state.isPressed
+                ? BeddyPalette.solidControlPressed
+                : (state.hovered ? BeddyPalette.solidControlHover : BeddyPalette.solidControl)
         }
         if destructive {
             return BeddyPalette.danger.opacity(state.isPressed ? 0.18 : (state.hovered ? 0.13 : 0.075))
@@ -301,9 +369,19 @@ struct BeddySecondaryButtonStyle: ButtonStyle {
 
     private func borderColor(_ state: BeddyControlState) -> Color {
         if destructive {
-            return BeddyPalette.danger.opacity(state.strongEdges ? 0.65 : (state.hovered ? 0.45 : 0.28))
+            if state.increasedContrast {
+                return BeddyPalette.danger.opacity(state.reduceTransparency ? 0.95 : 0.90)
+            }
+            if state.reduceTransparency {
+                return BeddyPalette.danger.opacity(state.hovered ? 0.65 : 0.45)
+            }
+            return BeddyPalette.danger.opacity(state.hovered ? 0.45 : 0.28)
         }
-        return state.strongEdges || state.hovered ? BeddyPalette.lineStrong : BeddyPalette.line
+        return BeddyPalette.borderColor(
+            reduceTransparency: state.reduceTransparency,
+            increasedContrast: state.increasedContrast,
+            hovered: state.hovered
+        )
     }
 }
 
@@ -314,12 +392,37 @@ struct BeddySubtleButtonStyle: ButtonStyle {
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
                 .background(
-                    Color.white.opacity(state.isPressed ? 0.11 : (state.hovered ? 0.065 : 0)),
+                    backgroundColor(state),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
+                .overlay {
+                    if let stroke = borderColor(state) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(stroke, lineWidth: state.increasedContrast ? 1.5 : 1)
+                    }
+                }
                 .contentShape(Rectangle())
                 .opacity(state.isPressed ? 0.85 : 1)
         }
+    }
+
+    private func backgroundColor(_ state: BeddyControlState) -> Color {
+        if state.reduceTransparency {
+            return state.isPressed
+                ? BeddyPalette.solidControlHover
+                : (state.hovered ? BeddyPalette.solidControl : BeddyPalette.solidSubtle)
+        }
+        return Color.white.opacity(state.isPressed ? 0.11 : (state.hovered ? 0.065 : 0))
+    }
+
+    private func borderColor(_ state: BeddyControlState) -> Color? {
+        if state.increasedContrast {
+            return BeddyPalette.highContrastBorder(reduceTransparency: state.reduceTransparency)
+        }
+        if state.reduceTransparency {
+            return state.hovered ? BeddyPalette.lineSolidHover : BeddyPalette.lineSolid
+        }
+        return nil
     }
 }
 
@@ -341,27 +444,45 @@ struct BeddyWeekdayChipStyle: ButtonStyle {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(borderColor(state), lineWidth: 1)
+                        .strokeBorder(borderColor(state), lineWidth: state.increasedContrast ? 1.5 : 1)
                 }
         }
     }
 
     private func backgroundColor(_ state: BeddyControlState) -> Color {
         if selected {
-            return state.reduceTransparency
-                ? tint.opacity(0.36)
-                : tint.opacity(state.isPressed ? 0.34 : (state.hovered ? 0.28 : 0.22))
+            if state.reduceTransparency {
+                let isWarm = tint == BeddyPalette.warm
+                if state.hovered || state.isPressed {
+                    return isWarm ? BeddyPalette.solidChipWarmHover : BeddyPalette.solidChipBlueHover
+                }
+                return isWarm ? BeddyPalette.solidChipWarm : BeddyPalette.solidChipBlue
+            }
+            return tint.opacity(state.isPressed ? 0.34 : (state.hovered ? 0.28 : 0.22))
         }
-        return state.reduceTransparency
-            ? BeddyPalette.nightDeep
-            : Color.white.opacity(state.isPressed ? 0.10 : (state.hovered ? 0.075 : 0.04))
+        if state.reduceTransparency {
+            return state.isPressed
+                ? BeddyPalette.solidControl
+                : (state.hovered ? BeddyPalette.solidSubtle : BeddyPalette.solidWell)
+        }
+        return Color.white.opacity(state.isPressed ? 0.10 : (state.hovered ? 0.075 : 0.04))
     }
 
     private func borderColor(_ state: BeddyControlState) -> Color {
         if selected {
-            return tint.opacity(state.strongEdges ? 0.88 : (state.hovered ? 0.72 : 0.56))
+            if state.increasedContrast {
+                return tint
+            }
+            if state.reduceTransparency {
+                return tint.opacity(state.hovered ? 0.85 : 0.72)
+            }
+            return tint.opacity(state.hovered ? 0.72 : 0.56)
         }
-        return state.strongEdges || state.hovered ? BeddyPalette.lineStrong : BeddyPalette.line
+        return BeddyPalette.borderColor(
+            reduceTransparency: state.reduceTransparency,
+            increasedContrast: state.increasedContrast,
+            hovered: state.hovered
+        )
     }
 }
 
@@ -393,7 +514,7 @@ struct BeddyDurationBadge: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     var body: some View {
         if let label = BeddyDurationFormatter.text(startSeconds: startSeconds, bedSeconds: bedSeconds) {
@@ -404,12 +525,18 @@ struct BeddyDurationBadge: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    reduceTransparency ? BeddyPalette.nightDeep : Color.white.opacity(0.06),
+                    reduceTransparency ? BeddyPalette.solidWell : Color.white.opacity(0.06),
                     in: Capsule()
                 )
                 .overlay {
                     Capsule()
-                        .strokeBorder(strongEdges ? BeddyPalette.lineStrong : BeddyPalette.line, lineWidth: 1)
+                        .strokeBorder(
+                            BeddyPalette.borderColor(
+                                reduceTransparency: reduceTransparency,
+                                increasedContrast: increasedContrast
+                            ),
+                            lineWidth: increasedContrast ? 1.5 : 1
+                        )
                 }
                 .accessibilityLabel("Window duration, \(label)")
         }

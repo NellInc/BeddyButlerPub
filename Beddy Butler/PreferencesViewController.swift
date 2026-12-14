@@ -2,16 +2,37 @@ import AppKit
 import SwiftUI
 
 struct WallClockTime {
+    /// A fixed Gregorian day with no DST transitions in any IANA time zone, so recurring
+    /// wall-clock pickers round-trip all 1,440 minutes cleanly even on a spring-forward day.
+    static func referenceDay(in calendar: Calendar = .autoupdatingCurrent) -> Date {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12))
+            ?? Date(timeIntervalSinceReferenceDate: 0)
+    }
+
     static func date(
         for seconds: Int,
-        relativeTo referenceDate: Date = Date(),
+        relativeTo referenceDate: Date? = nil,
         calendar: Calendar = .autoupdatingCurrent
     ) -> Date {
-        WallClockDateResolver.date(
-            seconds: seconds,
-            on: referenceDate,
+        let clamped = min(max(seconds, 0), AppSettings.secondsPerDay - 1)
+        if let referenceDate,
+            let resolved = WallClockDateResolver.date(
+                seconds: clamped,
+                on: referenceDate,
+                calendar: calendar
+            ),
+            Self.seconds(from: resolved, calendar: calendar) == clamped
+        {
+            return resolved
+        }
+        let fallbackDay = referenceDay(in: calendar)
+        return WallClockDateResolver.date(
+            seconds: clamped,
+            on: fallbackDay,
             calendar: calendar
-        ) ?? referenceDate
+        ) ?? fallbackDay
     }
 
     static func seconds(from date: Date, calendar: Calendar = .autoupdatingCurrent) -> Int {
@@ -23,16 +44,35 @@ struct WallClockTime {
 }
 
 enum LocalizedScheduleText {
-    private struct CacheKey: Hashable {
+    struct CacheKey: Hashable {
         let kind: String
         let localeIdentifier: String
         let timeZoneIdentifier: String
         let calendarIdentifier: String
+        let hourFormat: String
     }
 
-    private final class FormatterCache: @unchecked Sendable {
+    final class FormatterCache: @unchecked Sendable {
         private let lock = NSLock()
         private var formatters: [CacheKey: DateFormatter] = [:]
+
+        init(observeLocaleChanges: Bool = true) {
+            if observeLocaleChanges {
+                NotificationCenter.default.addObserver(
+                    forName: NSLocale.currentLocaleDidChangeNotification,
+                    object: nil,
+                    queue: nil
+                ) { [weak self] _ in
+                    self?.removeAll()
+                }
+            }
+        }
+
+        func removeAll() {
+            lock.lock()
+            formatters.removeAll(keepingCapacity: true)
+            lock.unlock()
+        }
 
         func string(from date: Date, key: CacheKey, build: () -> DateFormatter) -> String {
             lock.lock()
@@ -49,7 +89,14 @@ enum LocalizedScheduleText {
         }
     }
 
-    private static let cache = FormatterCache()
+    static let cache = FormatterCache()
+
+    /// Reflects the active 12h/24h hour cycle even when macOS flips the system clock setting
+    /// at runtime without changing `locale.identifier`.
+    static func hourFormatSignature(for locale: Locale) -> String {
+        let template = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? ""
+        return "\(locale.hourCycle)|\(template)"
+    }
 
     static func dayLabel(
         _ date: Date, relativeTo reference: Date = Date(), calendar: Calendar = .autoupdatingCurrent,
@@ -76,7 +123,8 @@ enum LocalizedScheduleText {
             kind: "template:EEE d MMM jm",
             localeIdentifier: locale.identifier,
             timeZoneIdentifier: timeZone.identifier,
-            calendarIdentifier: ""
+            calendarIdentifier: "",
+            hourFormat: hourFormatSignature(for: locale)
         )
         return cache.string(from: date, key: key) {
             let formatter = DateFormatter()
@@ -96,7 +144,8 @@ enum LocalizedScheduleText {
             kind: "time:short",
             localeIdentifier: locale.identifier,
             timeZoneIdentifier: timeZone.identifier,
-            calendarIdentifier: ""
+            calendarIdentifier: "",
+            hourFormat: hourFormatSignature(for: locale)
         )
         return cache.string(from: date, key: key) {
             let formatter = DateFormatter()
@@ -118,7 +167,8 @@ enum LocalizedScheduleText {
             kind: "template:\(format)",
             localeIdentifier: locale.identifier,
             timeZoneIdentifier: calendar.timeZone.identifier,
-            calendarIdentifier: String(describing: calendar.identifier)
+            calendarIdentifier: String(describing: calendar.identifier),
+            hourFormat: ""
         )
         return cache.string(from: date, key: key) {
             let formatter = DateFormatter()
@@ -278,6 +328,7 @@ private struct AnimatedButlerArtwork: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isWithinViewport = true
 
     var body: some View {
@@ -327,7 +378,12 @@ private struct AnimatedButlerArtwork: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(BeddyPalette.lineStrong, lineWidth: 1)
+                        .strokeBorder(
+                            contrast == .increased
+                                ? BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency)
+                                : (reduceTransparency ? BeddyPalette.lineSolid : BeddyPalette.lineHover),
+                            lineWidth: contrast == .increased ? 1.5 : 1
+                        )
                 }
         case .preview:
             if staticCapture, let image = NSImage(named: personality.rigAssetName) {
@@ -428,6 +484,7 @@ private struct PreferencesDisclosure<Content: View>: View {
     @Binding var isExpanded: Bool
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hovering = false
 
     var body: some View {
@@ -438,7 +495,9 @@ private struct PreferencesDisclosure<Content: View>: View {
                 .padding(.leading, 4)
                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                 .background(
-                    Color.white.opacity(hovering ? 0.065 : 0),
+                    hovering
+                        ? (reduceTransparency ? BeddyPalette.solidControl : Color.white.opacity(0.065))
+                        : Color.clear,
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
                 .contentShape(Rectangle())
@@ -451,6 +510,9 @@ private struct PreferencesDisclosure<Content: View>: View {
                 // On macOS an ID on DisclosureGroup itself overrides every descendant.
                 .accessibilityIdentifier(identifier)
                 .padding(.leading, -4)
+                // Compensate for macOS DisclosureGroup's built-in 4pt trailing label inset so the
+                // full row width stays clickable right up to the card's inner trailing edge.
+                .padding(.trailing, -4)
         }
     }
 }
@@ -472,7 +534,7 @@ struct PreferencesView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     init(
         settings: AppSettings,
@@ -688,12 +750,14 @@ struct PreferencesView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2.5)
                     .background(
-                        reduceTransparency ? BeddyPalette.nightDeep : pillTint.opacity(0.14),
+                        reduceTransparency ? BeddyPalette.solidWell : pillTint.opacity(0.14),
                         in: Capsule()
                     )
                     .overlay {
-                        if strongEdges {
-                            Capsule().strokeBorder(pillTint.opacity(0.55), lineWidth: 1)
+                        if increasedContrast {
+                            Capsule().strokeBorder(pillTint, lineWidth: 1.25)
+                        } else if reduceTransparency {
+                            Capsule().strokeBorder(pillTint.opacity(0.65), lineWidth: 1)
                         }
                     }
                     .lineLimit(1)
@@ -711,8 +775,10 @@ struct PreferencesView: View {
         .padding(.vertical, 7)
         .background(
             offset == 0
-                ? (reduceTransparency ? BeddyPalette.nightLifted : BeddyPalette.blue.opacity(0.10))
-                : Color.white.opacity(offset.isMultiple(of: 2) ? 0.025 : 0),
+                ? (reduceTransparency ? BeddyPalette.solidControl : BeddyPalette.blue.opacity(0.10))
+                : (reduceTransparency
+                    ? (offset.isMultiple(of: 2) ? BeddyPalette.solidWell : Color.clear)
+                    : Color.white.opacity(offset.isMultiple(of: 2) ? 0.025 : 0)),
             in: RoundedRectangle(cornerRadius: 9, style: .continuous)
         )
         .accessibilityElement(children: .ignore)
@@ -1254,13 +1320,17 @@ struct PreferencesView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                                if settings.alternateScheduleWeekdays.isEmpty {
-                                    Label(
-                                        "Choose at least one night. \(settings.primaryScheduleName) currently applies every active night.",
-                                        systemImage: "calendar.badge.exclamationmark"
-                                    )
-                                    .font(.callout)
-                                    .foregroundStyle(.orange)
+                                if let warning = Self.alternateScheduleWeekdaysWarning(
+                                    activeWeekdays: settings.activeWeekdays,
+                                    alternateWeekdays: settings.alternateScheduleWeekdays,
+                                    primaryScheduleName: settings.primaryScheduleName,
+                                    alternateScheduleName: settings.alternateScheduleName
+                                ) {
+                                    Label(warning, systemImage: "calendar.badge.exclamationmark")
+                                        .font(.callout)
+                                        .foregroundStyle(.orange)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("schedule.alternate.warning")
                                 }
                             }
                         } else {
@@ -1324,14 +1394,16 @@ struct PreferencesView: View {
                     }
                     .padding(12)
                     .background(
-                        reduceTransparency ? BeddyPalette.nightDeep : Color.primary.opacity(0.035),
+                        reduceTransparency ? BeddyPalette.solidWell : Color.primary.opacity(0.035),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
-                                strongEdges ? BeddyPalette.lineStrong : Color.primary.opacity(0.07),
-                                lineWidth: 1
+                                increasedContrast
+                                    ? BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency)
+                                    : (reduceTransparency ? BeddyPalette.lineSolid : Color.primary.opacity(0.07)),
+                                lineWidth: increasedContrast ? 1.5 : 1
                             )
                     }
                 }
@@ -1639,6 +1711,22 @@ struct PreferencesView: View {
 
     static func alternateScheduleNightsTitle(_ scheduleName: String) -> String {
         "\(scheduleName) nights"
+    }
+
+    static func alternateScheduleWeekdaysWarning(
+        activeWeekdays: Set<Int>,
+        alternateWeekdays: Set<Int>,
+        primaryScheduleName: String,
+        alternateScheduleName: String
+    ) -> String? {
+        if alternateWeekdays.isEmpty {
+            return "Choose at least one night. \(primaryScheduleName) currently applies every active night."
+        }
+        if activeWeekdays.intersection(alternateWeekdays).isEmpty {
+            return
+                "None of the selected \(alternateScheduleName) nights are active above, so \(alternateScheduleName) won’t run."
+        }
+        return nil
     }
 
     static func alternateWeekdayAccessibilityLabel(

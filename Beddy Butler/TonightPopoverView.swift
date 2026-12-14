@@ -154,7 +154,7 @@ struct TonightPopoverView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     var body: some View {
         let state: ButlerEveningState = settings.hasActivatedSchedule ? scheduler.eveningState : .awaitingSetup
@@ -250,13 +250,19 @@ struct TonightPopoverView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(
-                reduceTransparency ? BeddyPalette.night : presentation.statusColor.opacity(0.12),
+                reduceTransparency ? BeddyPalette.solidCard : presentation.statusColor.opacity(0.12),
                 in: Capsule()
             )
             .overlay {
-                if strongEdges {
+                if increasedContrast {
                     Capsule()
-                        .strokeBorder(BeddyPalette.lineStrong, lineWidth: 1)
+                        .strokeBorder(
+                            BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency),
+                            lineWidth: 1.5
+                        )
+                } else if reduceTransparency {
+                    Capsule()
+                        .strokeBorder(BeddyPalette.lineSolid, lineWidth: 1)
                 }
             }
             .accessibilityLabel("Status: \(presentation.statusTitle)")
@@ -327,7 +333,7 @@ struct TonightPopoverView: View {
         .background {
             if reduceTransparency {
                 RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .fill(BeddyPalette.night)
+                    .fill(BeddyPalette.solidCard)
             } else {
                 LinearGradient(
                     colors: [presentation.accent.opacity(0.17), Color.white.opacity(0.04)],
@@ -340,8 +346,10 @@ struct TonightPopoverView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
                 .strokeBorder(
-                    strongEdges ? BeddyPalette.lineStrong : presentation.accent.opacity(0.20),
-                    lineWidth: 1
+                    increasedContrast
+                        ? BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency)
+                        : (reduceTransparency ? BeddyPalette.lineSolid : presentation.accent.opacity(0.20)),
+                    lineWidth: increasedContrast ? 1.5 : 1
                 )
         }
         .accessibilityElement(children: .combine)
@@ -379,12 +387,15 @@ struct TonightPopoverView: View {
             HStack(spacing: 14) {
                 Text(name)
                     .foregroundStyle(BeddyPalette.muted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 Spacer(minLength: 8)
                 Text(windowText)
                     .layoutPriority(1)
                     .fontWeight(.semibold)
                     .foregroundStyle(BeddyPalette.scheduleTime)
                     .monospacedDigit()
+                    .lineLimit(1)
             }
             .font(.system(size: 13))
 
@@ -392,7 +403,13 @@ struct TonightPopoverView: View {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color.white.opacity(strongEdges ? 0.18 : 0.10))
+                            .fill(
+                                increasedContrast
+                                    ? (reduceTransparency
+                                        ? BeddyPalette.progressTrackHighContrast : Color.white.opacity(0.42))
+                                    : (reduceTransparency
+                                        ? BeddyPalette.progressTrackSolid : Color.white.opacity(0.10))
+                            )
                         Capsule()
                             .fill(
                                 LinearGradient(
@@ -520,8 +537,12 @@ struct TonightPopoverView: View {
         .padding(.top, 16)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(strongEdges ? BeddyPalette.lineStrong : Color.white.opacity(0.09))
-                .frame(height: 1)
+                .fill(
+                    increasedContrast
+                        ? BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency)
+                        : (reduceTransparency ? BeddyPalette.lineSolid : Color.white.opacity(0.09))
+                )
+                .frame(height: increasedContrast ? 1.5 : 1)
         }
         .accessibilityElement(children: .combine)
     }

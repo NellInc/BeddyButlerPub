@@ -103,10 +103,14 @@ extension Notification.Name {
 }
 
 /// A user-selected calendar day whose identity survives time-zone changes.
-struct LocalCalendarDate: Equatable, Sendable {
+struct LocalCalendarDate: Equatable, Comparable, Sendable {
     let year: Int
     let month: Int
     let day: Int
+
+    static func < (lhs: LocalCalendarDate, rhs: LocalCalendarDate) -> Bool {
+        (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
+    }
 
     init(date: Date, calendar: Calendar = .autoupdatingCurrent) {
         var gregorian = Calendar(identifier: .gregorian)
@@ -227,24 +231,34 @@ final class AppSettings: ObservableObject {
             fallback: Self.defaultBedSeconds
         )
 
-        let storedSnooze = defaults.integer(forKey: UserDefaultKeys.snoozeMinutes.rawValue)
-        snoozeMinutes = [10, 20, 30, 60].contains(storedSnooze) ? storedSnooze : 30
-        maximumPersonality =
-            defaults.string(forKey: UserDefaultKeys.maximumPersonality.rawValue)
-            .map { ButlerPersonality(storedValue: $0) } ?? .zombie
-        let storedFrequency = defaults.object(forKey: UserDefaultKeys.frequency.rawValue) as? NSNumber
+        let storedSnooze = Self.readInt(key: .snoozeMinutes, from: defaults)
+        snoozeMinutes = storedSnooze.flatMap { [10, 20, 30, 60].contains($0) ? $0 : nil } ?? 30
+        maximumPersonality = ButlerPersonality(
+            storedValue: defaults.string(forKey: UserDefaultKeys.maximumPersonality.rawValue),
+            fallback: .zombie
+        )
+        let storedFrequency = Self.finiteNumber(defaults.object(forKey: UserDefaultKeys.frequency.rawValue))
         frequencyMinutes = Self.clampFrequency(storedFrequency?.doubleValue ?? Self.defaultFrequencyMinutes)
 
         let storedPersonality = defaults.string(forKey: UserDefaultKeys.selectedSound.rawValue)
         personality = ButlerPersonality(storedValue: storedPersonality)
-        progressiveMode = defaults.object(forKey: UserDefaultKeys.progressive.rawValue) as? Bool ?? false
-        mutedUntil = defaults.object(forKey: UserDefaultKeys.mutedUntil.rawValue) as? Date
-        finishedWindowEnd = defaults.object(forKey: UserDefaultKeys.finishedWindowEnd.rawValue) as? Date
-        mutedWholeWindow = defaults.bool(forKey: UserDefaultKeys.mutedWholeWindow.rawValue)
-        finishedBadgeCount = Self.clampVisualNudgeCount(
-            defaults.integer(forKey: UserDefaultKeys.finishedBadgeCount.rawValue))
-        finishedBadgeDate = defaults.object(forKey: UserDefaultKeys.finishedBadgeDate.rawValue) as? Date
-        let storedVolume = defaults.object(forKey: UserDefaultKeys.voiceVolume.rawValue) as? NSNumber
+        progressiveMode = Self.storedBool(defaults.object(forKey: UserDefaultKeys.progressive.rawValue)) ?? false
+        let rawMutedUntil = Self.finiteDate(defaults.object(forKey: UserDefaultKeys.mutedUntil.rawValue))
+        let rawFinishedEnd = Self.finiteDate(defaults.object(forKey: UserDefaultKeys.finishedWindowEnd.rawValue))
+        mutedUntil = rawMutedUntil
+        if let rawMutedUntil, rawFinishedEnd == rawMutedUntil {
+            finishedWindowEnd = rawFinishedEnd
+            finishedBadgeCount = Self.clampVisualNudgeCount(
+                Self.readInt(key: .finishedBadgeCount, from: defaults) ?? 0
+            )
+            finishedBadgeDate = Self.finiteDate(defaults.object(forKey: UserDefaultKeys.finishedBadgeDate.rawValue))
+        } else {
+            finishedWindowEnd = nil
+            finishedBadgeCount = 0
+            finishedBadgeDate = nil
+        }
+        mutedWholeWindow = rawMutedUntil != nil && defaults.bool(forKey: UserDefaultKeys.mutedWholeWindow.rawValue)
+        let storedVolume = Self.finiteNumber(defaults.object(forKey: UserDefaultKeys.voiceVolume.rawValue))
         voiceVolume = Self.clampVolume(storedVolume?.doubleValue ?? Self.defaultVoiceVolume)
         nudgeDelivery = NudgeDelivery(
             storedValue: defaults.string(forKey: UserDefaultKeys.nudgeDelivery.rawValue)
@@ -286,10 +300,10 @@ final class AppSettings: ObservableObject {
             fallback: Date()
         )
         rotationPrimaryDays = Self.clampCycleDays(
-            (defaults.object(forKey: UserDefaultKeys.rotationPrimaryDays.rawValue) as? NSNumber)?.intValue ?? 4
+            Self.readInt(key: .rotationPrimaryDays, from: defaults) ?? 4
         )
         rotationAlternateDays = Self.clampCycleDays(
-            (defaults.object(forKey: UserDefaultKeys.rotationAlternateDays.rawValue) as? NSNumber)?.intValue ?? 4
+            Self.readInt(key: .rotationAlternateDays, from: defaults) ?? 4
         )
         tonightOverrideAfterMidnight = defaults.bool(forKey: UserDefaultKeys.tonightOverrideAfterMidnight.rawValue)
         tonightOverrideCalendarDate = Self.readOptionalCalendarDate(
@@ -308,13 +322,13 @@ final class AppSettings: ObservableObject {
         )
         notificationAlertsEnabled =
             defaults.object(forKey: UserDefaultKeys.notificationAlertsEnabled.rawValue) as? Bool ?? false
-        let storedVisualCount =
-            defaults.object(forKey: UserDefaultKeys.pendingVisualNudgeCount.rawValue) as? NSNumber
-        pendingVisualNudgeCount = Self.clampVisualNudgeCount(storedVisualCount?.intValue ?? 0)
-        lastVisualNudgeAt = defaults.object(forKey: UserDefaultKeys.lastVisualNudgeAt.rawValue) as? Date
+        pendingVisualNudgeCount = Self.clampVisualNudgeCount(
+            Self.readInt(key: .pendingVisualNudgeCount, from: defaults) ?? 0
+        )
+        lastVisualNudgeAt = Self.finiteDate(defaults.object(forKey: UserDefaultKeys.lastVisualNudgeAt.rawValue))
 
-        if let storedVersion = defaults.object(forKey: UserDefaultKeys.onboardingVersion.rawValue) as? NSNumber {
-            hasCompletedOnboarding = storedVersion.intValue >= Self.currentOnboardingVersion
+        if let storedVersion = Self.readInt(key: .onboardingVersion, from: defaults) {
+            hasCompletedOnboarding = storedVersion >= Self.currentOnboardingVersion
         } else {
             // Anyone with settings from a historical release has already configured the app.
             hasCompletedOnboarding = hadExistingConfiguration
@@ -682,9 +696,21 @@ final class AppSettings: ObservableObject {
 
     /// Keeps the adjustment until both its bedtime and its calendar day have passed, so an
     /// adjustment made after tonight's bedtime is not removed before it can be edited.
+    /// Discards stale future-dated anchors beyond today's local day (for example after a
+    /// backward clock correction or westward Date-Line flight).
     func clearExpiredTonightOverride(at date: Date = Date(), calendar: Calendar = .autoupdatingCurrent) {
-        guard let expiry = tonightOverrideExpiry(calendar: calendar), date >= expiry else { return }
-        clearTonightOverrideSilently()
+        guard let overrideDate = tonightOverrideCalendarDate else { return }
+        if overrideDate > LocalCalendarDate(date: date, calendar: calendar) {
+            clearTonightOverrideSilently()
+            return
+        }
+        guard let expiry = tonightOverrideExpiry(calendar: calendar) else {
+            clearTonightOverrideSilently()
+            return
+        }
+        if date >= expiry {
+            clearTonightOverrideSilently()
+        }
     }
 
     func tonightOverrideExpiryDate(calendar: Calendar = .autoupdatingCurrent) -> Date? {
@@ -729,7 +755,9 @@ final class AppSettings: ObservableObject {
         at date: Date = Date(),
         calendar: Calendar = .autoupdatingCurrent
     ) -> Bool {
-        guard let tonightOverrideDate = tonightOverrideCalendarDate?.date(calendar: calendar),
+        guard let overrideDate = tonightOverrideCalendarDate,
+            overrideDate <= LocalCalendarDate(date: date, calendar: calendar),
+            let tonightOverrideDate = overrideDate.date(calendar: calendar),
             let end = tonightOverrideEnd(calendar: calendar)
         else {
             return false
@@ -742,7 +770,12 @@ final class AppSettings: ObservableObject {
         at date: Date = Date(),
         calendar: Calendar = .autoupdatingCurrent
     ) -> Bool {
-        guard let expiry = tonightOverrideExpiry(calendar: calendar) else { return false }
+        guard let overrideDate = tonightOverrideCalendarDate,
+            overrideDate <= LocalCalendarDate(date: date, calendar: calendar),
+            let expiry = tonightOverrideExpiry(calendar: calendar)
+        else {
+            return false
+        }
         return date < expiry
     }
 
@@ -923,14 +956,22 @@ final class AppSettings: ObservableObject {
         announceChange()
     }
 
+    /// Longest plausible gap to a future window end (a 28+28 day rotation on one weekday is <= 385 days).
+    private static let maximumPlausibleMuteLeadTime: TimeInterval = 400 * TimeInterval(secondsPerDay)
+
     func isMuted(at date: Date = Date()) -> Bool {
-        guard let mutedUntil else { return false }
+        guard let mutedUntil, mutedUntil.timeIntervalSinceReferenceDate.isFinite else { return false }
         return date < mutedUntil
     }
 
     func clearExpiredMute(at date: Date = Date()) {
-        guard let mutedUntil, mutedUntil <= date else { return }
-        clearMuteSilently()
+        guard let mutedUntil else { return }
+        if !mutedUntil.timeIntervalSinceReferenceDate.isFinite
+            || mutedUntil <= date
+            || mutedUntil.timeIntervalSince(date) > Self.maximumPlausibleMuteLeadTime
+        {
+            clearMuteSilently()
+        }
     }
 
     func clearMuteSilently() {
@@ -1033,13 +1074,41 @@ final class AppSettings: ObservableObject {
         NotificationCenter.default.post(name: .beddySettingsDidChange, object: self)
     }
 
+    private static func finiteDate(_ object: Any?) -> Date? {
+        guard let date = object as? Date, date.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        return date
+    }
+
+    private static func finiteNumber(_ object: Any?) -> NSNumber? {
+        guard let number = object as? NSNumber else { return nil }
+        // Foundation bridges Swift Booleans as CFBoolean/NSNumber; reject them for numeric keys.
+        guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        guard number.doubleValue.isFinite else { return nil }
+        return number
+    }
+
+    private static func readInt(key: UserDefaultKeys, from defaults: UserDefaults) -> Int? {
+        guard let number = finiteNumber(defaults.object(forKey: key.rawValue)) else { return nil }
+        let value = number.doubleValue
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value)
+    }
+
+    private static func readSeconds(from object: Any?) -> Int? {
+        guard let number = finiteNumber(object) else { return nil }
+        let value = number.doubleValue
+        if value >= Double(secondsPerDay - 1) { return secondsPerDay - 1 }
+        if value <= 0 { return 0 }
+        return clampSeconds(Int(value))
+    }
+
     private static func readSeconds(
         key: UserDefaultKeys,
         from defaults: UserDefaults,
         fallback: Int
     ) -> Int {
-        let stored = defaults.object(forKey: key.rawValue) as? NSNumber
-        return clampSeconds(stored?.intValue ?? fallback)
+        readSeconds(from: defaults.object(forKey: key.rawValue)) ?? clampSeconds(fallback)
     }
 
     private static func readMigratedSeconds(
@@ -1048,10 +1117,9 @@ final class AppSettings: ObservableObject {
         from defaults: UserDefaults,
         fallback: Int
     ) -> Int {
-        let stored =
-            defaults.object(forKey: key.rawValue) as? NSNumber
-            ?? defaults.object(forKey: legacyKey.rawValue) as? NSNumber
-        return clampSeconds(stored?.intValue ?? fallback)
+        readSeconds(from: defaults.object(forKey: key.rawValue))
+            ?? readSeconds(from: defaults.object(forKey: legacyKey.rawValue))
+            ?? clampSeconds(fallback)
     }
 
     private static func readMigratedBool(
@@ -1070,7 +1138,7 @@ final class AppSettings: ObservableObject {
         if let value = object as? Bool {
             return value
         }
-        if let value = object as? NSNumber {
+        if let value = object as? NSNumber, value.doubleValue.isFinite {
             return value.boolValue
         }
         if let value = object as? String {
@@ -1106,7 +1174,27 @@ final class AppSettings: ObservableObject {
     }
 
     private static func readScheduleName(_ value: String?, fallback: String) -> String {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let value else { return fallback }
+        var sanitized = ""
+        sanitized.reserveCapacity(min(value.count, 30))
+        var pendingSpace = false
+        // Replace control characters and line/paragraph separators with single spaces while
+        // preserving format characters such as emoji ZWJ (\u{200D}) and RTL scripts.
+        for scalar in value.unicodeScalars {
+            let category = scalar.properties.generalCategory
+            if category == .control || category == .lineSeparator || category == .paragraphSeparator {
+                pendingSpace = true
+            } else if pendingSpace && scalar == " " {
+                continue
+            } else {
+                if pendingSpace, !sanitized.isEmpty, !sanitized.hasSuffix(" ") {
+                    sanitized.append(" ")
+                }
+                pendingSpace = false
+                sanitized.unicodeScalars.append(scalar)
+            }
+        }
+        let trimmed = sanitized.trimmingCharacters(in: .whitespacesAndNewlines)
         return String((trimmed.isEmpty ? fallback : trimmed).prefix(30))
     }
 
@@ -1159,14 +1247,22 @@ final class AppSettings: ObservableObject {
     }
 
     private static func hasExistingConfiguration(in defaults: UserDefaults) -> Bool {
-        let configurationKeys: [UserDefaultKeys] = [
-            .bedTimeValue,
-            .startTimeValue,
-            .runStartup,
-            .selectedSound,
-            .frequency,
-            .progressive,
-        ]
-        return configurationKeys.contains { defaults.object(forKey: $0.rawValue) != nil }
+        if finiteNumber(defaults.object(forKey: UserDefaultKeys.bedTimeValue.rawValue)) != nil
+            || finiteNumber(defaults.object(forKey: UserDefaultKeys.startTimeValue.rawValue)) != nil
+            || finiteNumber(defaults.object(forKey: UserDefaultKeys.frequency.rawValue)) != nil
+        {
+            return true
+        }
+        if storedBool(defaults.object(forKey: UserDefaultKeys.runStartup.rawValue)) != nil
+            || storedBool(defaults.object(forKey: UserDefaultKeys.progressive.rawValue)) != nil
+        {
+            return true
+        }
+        if let sound = defaults.object(forKey: UserDefaultKeys.selectedSound.rawValue) as? String,
+            ButlerPersonality.parse(storedValue: sound) != nil
+        {
+            return true
+        }
+        return false
     }
 }

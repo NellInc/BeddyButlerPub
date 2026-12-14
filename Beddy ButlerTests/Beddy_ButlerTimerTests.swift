@@ -2049,4 +2049,156 @@ final class BeddyButlerTimerTests: XCTestCase {
         XCTAssertEqual(settings.mutedUntil, date(2026, 12, 14, 22, 15, calendar: cal))
         XCTAssertTrue(settings.mutesWholeWindow)
     }
+
+    @MainActor
+    func testBackwardClockJumpAndCorruptFutureMuteClearStalePauseAndFinish() throws {
+        let cal = Calendar.autoupdatingCurrent
+        let dec15 = date(2026, 12, 15, 22, calendar: cal)
+        let dec14 = date(2026, 12, 14, 22, calendar: cal)
+        let twoYearsBack = date(2024, 12, 14, 22, calendar: cal)
+
+        // 1. Same-session -24h NTP jump while paused clears the future pause so Dec 14 schedules normally.
+        do {
+            let (settings, _) = try activatedSettings("NTPPauseBack24h")
+            let clock = TestClock(dec15)
+            let scheduler = makeScheduler(settings, clock: clock)
+            defer { scheduler.invalidateTimers() }
+
+            scheduler.muteForCurrentWindow()
+            XCTAssertEqual(settings.mutedUntil, date(2026, 12, 15, 23, calendar: cal))
+
+            clock.now = dec14
+            scheduler.recalculate()
+            XCTAssertNil(settings.mutedUntil)
+            XCTAssertLessThan(try XCTUnwrap(scheduler.nextNudge), date(2026, 12, 14, 23, calendar: cal))
+        }
+
+        // 2. Same-session -2yr NTP jump while paused clears immediately.
+        do {
+            let (settings, _) = try activatedSettings("NTPPauseBack2yr")
+            let clock = TestClock(dec15)
+            let scheduler = makeScheduler(settings, clock: clock)
+            defer { scheduler.invalidateTimers() }
+
+            scheduler.muteForCurrentWindow()
+            clock.now = twoYearsBack
+            scheduler.recalculate()
+            XCTAssertNil(settings.mutedUntil)
+            XCTAssertLessThan(try XCTUnwrap(scheduler.nextNudge), date(2024, 12, 14, 23, calendar: cal))
+        }
+
+        // 3. After relaunch (mutedWindowDay == nil) with -24h jump while finished clears finish & mute.
+        do {
+            let (settings, defaults) = try activatedSettings("NTPFinishRelaunch")
+            let initialClock = TestClock(dec15)
+            let initialScheduler = makeScheduler(settings, clock: initialClock)
+            initialScheduler.finishTonight()
+            initialScheduler.invalidateTimers()
+
+            let relaunchedSettings = AppSettings(defaults: defaults)
+            let relaunchedScheduler = makeScheduler(relaunchedSettings, clock: TestClock(dec14))
+            defer { relaunchedScheduler.invalidateTimers() }
+
+            XCTAssertNil(relaunchedSettings.mutedUntil)
+            XCTAssertNil(relaunchedSettings.finishedWindowEnd)
+            XCTAssertFalse(relaunchedScheduler.hasFinishedTonight)
+            XCTAssertLessThan(try XCTUnwrap(relaunchedScheduler.nextNudge), date(2026, 12, 14, 23, calendar: cal))
+        }
+
+        // 4. Corrupt Date.distantFuture mute (whole-window, finished, and short snooze) clears cleanly.
+        for mode in ["wholeWindow", "finished", "shortSnooze"] {
+            let (settings, defaults) = try activatedSettings("CorruptFutureMute.\(mode)")
+            defaults.set(Date.distantFuture, forKey: UserDefaultKeys.mutedUntil.rawValue)
+            defaults.set(true, forKey: UserDefaultKeys.isMuted.rawValue)
+            defaults.set(mode == "wholeWindow", forKey: UserDefaultKeys.mutedWholeWindow.rawValue)
+            if mode == "finished" {
+                defaults.set(Date.distantFuture, forKey: UserDefaultKeys.finishedWindowEnd.rawValue)
+            }
+
+            let reloaded = AppSettings(defaults: defaults)
+            let scheduler = makeScheduler(reloaded, clock: TestClock(dec14))
+            defer { scheduler.invalidateTimers() }
+
+            XCTAssertNil(reloaded.mutedUntil, mode)
+            XCTAssertNil(reloaded.finishedWindowEnd, mode)
+            XCTAssertFalse(reloaded.isMuted(at: dec14), mode)
+            XCTAssertLessThan(try XCTUnwrap(scheduler.nextNudge), date(2026, 12, 14, 23, calendar: cal), mode)
+            _ = settings
+        }
+
+        // 5. -24h jump while short-snoozed clears snooze instead of pausing Dec 14.
+        do {
+            let (settings, _) = try activatedSettings("NTPSnoozeBack24h")
+            let clock = TestClock(dec15)
+            let scheduler = makeScheduler(settings, clock: clock)
+            defer { scheduler.invalidateTimers() }
+
+            scheduler.snooze(minutes: 30)
+            clock.now = dec14
+            scheduler.recalculate()
+            XCTAssertNil(settings.mutedUntil)
+            XCTAssertFalse(settings.mutesWholeWindow)
+        }
+    }
+
+    func testRotatingCycleAnchoredOnMidnightSpringForwardDSTDayDoesNotShift() throws {
+        let cases: [(zone: String, year: Int, month: Int, day: Int)] = [
+            ("America/Santiago", 2026, 9, 6),
+            ("America/Havana", 2026, 3, 8),
+        ]
+        for item in cases {
+            let cal = calendar(timeZone: item.zone)
+            let anchor = try XCTUnwrap(
+                cal.date(from: DateComponents(year: item.year, month: item.month, day: item.day))
+            )
+            // Verify these are true midnight spring-forward days (00:00 skipped -> startOfDay is 01:00).
+            XCTAssertEqual(cal.component(.hour, from: cal.startOfDay(for: anchor)), 1, item.zone)
+
+            let schedule = WeeklyBedtimeSchedule(
+                startSeconds: 21 * 3_600,
+                bedSeconds: 23 * 3_600,
+                activeWeekdays: Set(1...7),
+                alternateScheduleEnabled: true,
+                alternateWeekdays: [],
+                alternateStartSeconds: 22 * 3_600,
+                alternateBedSeconds: 23 * 3_600 + 30 * 60,
+                alternatePattern: .rotatingCycle,
+                rotationAnchorDate: anchor,
+                rotationPrimaryDays: 1,
+                rotationAlternateDays: 1
+            )
+
+            let actual = try (0..<6).map { offset -> Bool in
+                let day = try XCTUnwrap(cal.date(byAdding: .day, value: offset, to: anchor))
+                return schedule.usesAlternateSchedule(on: day, calendar: cal)
+            }
+            XCTAssertEqual(actual, [false, true, false, true, false, true], item.zone)
+
+            let dayBefore = try XCTUnwrap(cal.date(byAdding: .day, value: -1, to: anchor))
+            XCTAssertTrue(schedule.usesAlternateSchedule(on: dayBefore, calendar: cal), item.zone)
+        }
+    }
+
+    @MainActor
+    func testButlerTimerDeallocatesWithoutExplicitInvalidateAndInvalidatesTimers() throws {
+        let (settings, _) = try activatedSettings("TimerDealloc")
+        let clock = TestClock(date(2026, 7, 21, 20, calendar: .autoupdatingCurrent))
+
+        weak var weakScheduler: ButlerTimer?
+        let capturedNudgeTimer: Timer
+        let capturedBoundaryTimer: Timer
+        do {
+            let scheduler = makeScheduler(settings, clock: clock)
+            weakScheduler = scheduler
+            capturedNudgeTimer = try XCTUnwrap(scheduler.timer)
+            capturedBoundaryTimer = try XCTUnwrap(scheduler.boundaryTimer)
+            XCTAssertTrue(capturedNudgeTimer.isValid)
+            XCTAssertTrue(capturedBoundaryTimer.isValid)
+            // Intentionally do NOT call scheduler.invalidateTimers() before leaving scope.
+        }
+
+        XCTAssertNil(weakScheduler, "ButlerTimer must not retain itself through RunLoop timers")
+        XCTAssertFalse(capturedNudgeTimer.isValid, "deinit must invalidate the nudge timer")
+        XCTAssertFalse(capturedBoundaryTimer.isValid, "deinit must invalidate the boundary timer")
+    }
 }

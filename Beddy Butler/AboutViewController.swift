@@ -41,7 +41,7 @@ struct AboutBeddyButlerView: View {
     @State private var copyAttempt: UUID?
     @State private var hoveringVersion = false
 
-    private var strongEdges: Bool { reduceTransparency || contrast == .increased }
+    private var increasedContrast: Bool { contrast == .increased }
 
     private var versionLabel: String {
         guard copyAttempt != nil else { return ApplicationMetadata.versionDescription }
@@ -68,8 +68,10 @@ struct AboutBeddyButlerView: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 34, style: .continuous)
                             .strokeBorder(
-                                strongEdges ? BeddyPalette.lineStrong : Color.white.opacity(0.16),
-                                lineWidth: 1
+                                increasedContrast
+                                    ? BeddyPalette.highContrastBorder(reduceTransparency: reduceTransparency)
+                                    : (reduceTransparency ? BeddyPalette.lineSolid : Color.white.opacity(0.16)),
+                                lineWidth: increasedContrast ? 1.5 : 1
                             )
                     }
                     .shadow(
@@ -115,7 +117,7 @@ struct AboutBeddyButlerView: View {
                     .padding(.vertical, 7)
                     .background(
                         reduceTransparency
-                            ? BeddyPalette.night
+                            ? (hoveringVersion ? BeddyPalette.solidControl : BeddyPalette.solidCard)
                             : (hoveringVersion ? BeddyPalette.glassStrong : BeddyPalette.glass),
                         in: Capsule()
                     )
@@ -123,10 +125,13 @@ struct AboutBeddyButlerView: View {
                         Capsule()
                             .strokeBorder(
                                 copiedVersion
-                                    ? BeddyPalette.success.opacity(0.55)
-                                    : (strongEdges || hoveringVersion
-                                        ? BeddyPalette.lineStrong : BeddyPalette.line),
-                                lineWidth: 1
+                                    ? BeddyPalette.success.opacity(increasedContrast ? 0.95 : 0.55)
+                                    : BeddyPalette.borderColor(
+                                        reduceTransparency: reduceTransparency,
+                                        increasedContrast: increasedContrast,
+                                        hovered: hoveringVersion
+                                    ),
+                                lineWidth: increasedContrast ? 1.5 : 1
                             )
                     }
                 }

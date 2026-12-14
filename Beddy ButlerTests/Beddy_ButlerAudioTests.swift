@@ -127,4 +127,54 @@ final class BeddyButlerAudioTests: XCTestCase {
             )
         }
     }
+
+    func testPersonalityFallbackSupportsCustomDefaultForMaximumCeiling() {
+        XCTAssertEqual(ButlerPersonality(storedValue: "unknown", fallback: .zombie), .zombie)
+        XCTAssertEqual(ButlerPersonality(storedValue: nil, fallback: .zombie), .zombie)
+        XCTAssertEqual(ButlerPersonality(storedValue: "insistent", fallback: .zombie), .insistent)
+        XCTAssertNil(ButlerPersonality.parse(storedValue: "unknown"))
+        XCTAssertEqual(ButlerPersonality.parse(storedValue: "Zombie"), .zombie)
+    }
+
+    @MainActor
+    func testAudioPlayerAutoSkipsCorruptClipToValidSiblingWithinSinglePlayCall() throws {
+        let validSource = try XCTUnwrap(AudioLibrary(bundle: .main).clips(for: .shy).first)
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BeddyAudioSkipTests-\(UUID().uuidString)", isDirectory: true)
+        let bundleURL = tempRoot.appendingPathComponent("TestClips.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let validCopy = bundleURL.appendingPathComponent("Shy-Valid.mp3")
+        let corruptCopy = bundleURL.appendingPathComponent("Shy-Corrupt.mp3")
+        try FileManager.default.copyItem(at: validSource, to: validCopy)
+        try Data("not a valid mp3 stream".utf8).write(to: corruptCopy)
+
+        let bundle = try XCTUnwrap(Bundle(url: bundleURL))
+        let player = AudioPlayer(library: AudioLibrary(bundle: bundle))
+        defer { player.stop() }
+
+        for attempt in 0..<6 {
+            let played = try player.play(.shy, volume: 0)
+            XCTAssertEqual(
+                played.lastPathComponent,
+                "Shy-Valid.mp3",
+                "Play attempt \(attempt) should auto-skip corrupt clip"
+            )
+        }
+
+        // When every clip is corrupt, play() must try each clip once and throw cleanly.
+        let allCorruptBundleURL = tempRoot.appendingPathComponent("AllCorrupt.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: allCorruptBundleURL, withIntermediateDirectories: true)
+        try Data("bad 1".utf8).write(to: allCorruptBundleURL.appendingPathComponent("Shy-Bad1.mp3"))
+        try Data("bad 2".utf8).write(to: allCorruptBundleURL.appendingPathComponent("Shy-Bad2.mp3"))
+
+        let allCorruptBundle = try XCTUnwrap(Bundle(url: allCorruptBundleURL))
+        let failingPlayer = AudioPlayer(library: AudioLibrary(bundle: allCorruptBundle))
+        XCTAssertThrowsError(try failingPlayer.play(.shy, volume: 0)) { error in
+            guard case AudioPlayerError.playbackFailed = error else {
+                return XCTFail("Expected playbackFailed, got \(error)")
+            }
+        }
+    }
 }

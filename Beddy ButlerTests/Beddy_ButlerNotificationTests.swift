@@ -159,6 +159,71 @@ final class BeddyButlerNotificationTests: XCTestCase {
         XCTAssertEqual(events, ["pause", "snooze", "acknowledge"])
     }
 
+    func testAlertActionsSucceedAcrossOverlappingActiveSpanAndStillRejectAfterSpanEnds() throws {
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.completeOnboarding()
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(10 * 3_600)
+        settings.updateAlternateScheduleEnabled(true)
+        for weekday in 1...7 {
+            settings.updateAlternateScheduleWeekday(weekday, isSelected: weekday == 3)
+        }
+        settings.updateAlternateStartSeconds(8 * 3_600)
+        settings.updateAlternateBedSeconds(12 * 3_600)
+
+        let manager = LocalNotificationManager(center: TestLocalNotificationCenter(), settings: settings)
+        var events: [String] = []
+        manager.onSnooze = { events.append("snooze") }
+        manager.onPause = { events.append("pause") }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        // Mon 22:00..Tue 10:00 overlaps Tue 08:00..Tue 12:00 -> single active span Mon 22:00..Tue 12:00.
+        let deliveredBeforeOverlap = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 7, minute: 30))
+        )
+        let deliveredInOverlap = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 9, minute: 30))
+        )
+        let nowInSecondWindow = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 10, minute: 30))
+        )
+        let nowAfterSpanEnded = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12, minute: 0))
+        )
+        let nowNextNight = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 22, minute: 30))
+        )
+
+        manager.handleNotificationResponse(
+            LocalNotificationManager.snoozeAction,
+            deliveredAt: deliveredBeforeOverlap,
+            now: nowInSecondWindow,
+            calendar: calendar
+        )
+        manager.handleNotificationResponse(
+            LocalNotificationManager.pauseAction,
+            deliveredAt: deliveredInOverlap,
+            now: nowInSecondWindow,
+            calendar: calendar
+        )
+        // Must still reject once the contiguous span ends or on the next night's separate window.
+        manager.handleNotificationResponse(
+            LocalNotificationManager.pauseAction,
+            deliveredAt: deliveredBeforeOverlap,
+            now: nowAfterSpanEnded,
+            calendar: calendar
+        )
+        manager.handleNotificationResponse(
+            LocalNotificationManager.snoozeAction,
+            deliveredAt: deliveredInOverlap,
+            now: nowNextNight,
+            calendar: calendar
+        )
+
+        XCTAssertEqual(events, ["snooze", "pause"])
+    }
+
     func testDeliverVisualNudgeBuildsSilentGroupedRequestsAndSurfacesErrors() async throws {
         let center = TestLocalNotificationCenter()
         let manager = LocalNotificationManager(center: center)
