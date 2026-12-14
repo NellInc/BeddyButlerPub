@@ -19,7 +19,7 @@ The revision is ready for release preparation when all of these are true:
 
 ## Current experience audit
 
-Evidence captured on 21 July 2026 at `/tmp/beddybutler-design-audit-2026-07-21/01-current-preferences.png`.
+Baseline design audit captured on 21 July 2026 before the 2.0 interface overhaul.
 
 ### Strengths
 

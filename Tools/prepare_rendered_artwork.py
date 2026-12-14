@@ -95,6 +95,16 @@ def render(repo: Path, masters: Path, output: Path) -> None:
         write(WEB / f"app-icon-{px}.webp", icon.resize((px, px), LANCZOS), quality=88, method=6)
     for file, px in (("apple-touch-icon.png", 180), ("favicon.png", 64)):
         write(WEB / file, icon.resize((px, px), LANCZOS), optimize=True)
+    ico_sizes = (16, 32, 48, 64)
+    ico_frames = [icon.resize((px, px), LANCZOS) for px in ico_sizes]
+    write(
+        WEB.parent / "favicon.ico",
+        ico_frames[-1],
+        format="ICO",
+        bitmap_format="png",
+        sizes=[(px, px) for px in ico_sizes],
+        append_images=ico_frames[:-1],
+    )
     write(WEB / "social-preview.jpg", social_card(icon), quality=91, optimize=True, progressive=True)
 
 

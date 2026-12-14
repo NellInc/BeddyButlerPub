@@ -180,7 +180,7 @@ The source recordings are stored unchanged in `Audio Sources/Originals`. `Tools/
 
 ## Project history
 
-Beddy Butler is an original work first created in 2016. The older Beddy Butler repositories preserve earlier iterations and experiments within the same project. See `REVIVAL_NOTES.md`, `PERFECTION_PLAN.md`, and the workspace-level `REPOSITORY_MAP.md` for the full collation and product-quality plan.
+Beddy Butler is an original work first created in 2016. The older Beddy Butler repositories preserve earlier iterations and experiments within the same project. See `REVIVAL_NOTES.md` and `PERFECTION_PLAN.md` for the full collation and product-quality plan.
 
 ## License
 

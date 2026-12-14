@@ -66,6 +66,8 @@ playground.xcworkspace
 /tmp/
 /output/
 /.playwright-cli/
+_contprompts/
+.DS_Store
 __pycache__/
 *.py[cod]
 

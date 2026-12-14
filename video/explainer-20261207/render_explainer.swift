@@ -879,7 +879,7 @@ final class NocturnalBackdrop {
 
 // MARK: - Subtle Persistent Frame Chrome
 
-func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
+func drawChrome(_ ctx: CGContext, t: Double, assets: Assets, showProgressBar: Bool = true) {
     // Minimal top-left brand whisper (quiet after opening)
     let brandA = t < 20.0 ? smoothstep(0.4, 1.4, t) * 0.75 : (t > T08_START - 1.2 ? (1.0 - smoothstep(T08_START - 1.2, T08_START, t)) * 0.65 : 0.65)
     if brandA > 0.02 {
@@ -890,11 +890,13 @@ func drawChrome(_ ctx: CGContext, t: Double, assets: Assets) {
         ctx.restoreGState()
     }
 
-    // Minimalist bottom progress hairline (flush at very bottom, well clear of captions)
-    let prog = clamp01(t / TOTAL_DUR)
-    ctx.setFillColor(RGBA(1, 1, 1, 0.07).cgColor)
-    ctx.fill(CGRect(x: 0, y: Double(H) - 4.0, width: Double(W), height: 4.0))
-    drawGradientRule(ctx, x: 0, y: Double(H) - 4.0, width: Double(W) * prog, left: C_BLUE, right: C_BLUE_BRIGHT, alpha: 0.75)
+    if showProgressBar {
+        // Minimalist bottom progress hairline (flush at very bottom, well clear of captions)
+        let prog = clamp01(t / TOTAL_DUR)
+        ctx.setFillColor(RGBA(1, 1, 1, 0.07).cgColor)
+        ctx.fill(CGRect(x: 0, y: Double(H) - 4.0, width: Double(W), height: 4.0))
+        drawGradientRule(ctx, x: 0, y: Double(H) - 4.0, width: Double(W) * prog, left: C_BLUE, right: C_BLUE_BRIGHT, alpha: 0.75)
+    }
 }
 
 // MARK: - Chapter 01: Opening Film Title & 2016 -> 2026 Revival (0.00 - 24.08s)
@@ -1003,7 +1005,7 @@ func renderScene01(_ ctx: CGContext, t: Double, assets: Assets) {
         _ = drawText(ctx, "Classic character & voices preserved, rebuilt cleanly for modern macOS", x: 196, y: Double(cardRect.minY) + 86, font: assets.ctFont(assets.bodyReg, size: 17.5), color: C_MUTED)
 
         // Three assurance chips aligned on right
-        let chips = ["91 classic voices", "macOS 13+", "Private & free"]
+        let chips = ["3 classic voices", "macOS 13+", "Private & free"]
         var cx2 = 1138.0
         let chipY = Double(cardRect.minY) + 52
         for (i, label) in chips.enumerated() {
@@ -1062,7 +1064,7 @@ func renderScene02(_ ctx: CGContext, t: Double, assets: Assets) {
     ctx.setFillColor(C_INK.withAlpha(0.85).cgColor)
     ctx.fillEllipse(in: CGRect(x: stageX + 20, y: 138, width: 12, height: 12))
     _ = drawText(ctx, "Beddy Butler", x: stageX + 46, y: 135, font: assets.ctFont(assets.bodySemi, size: 14.5), color: C_INK)
-    _ = drawText(ctx, "22:14", x: stageX + stageW - 22, y: 135, font: assets.ctFont(assets.monoMed, size: 14.5), color: C_INK, align: 2)
+    _ = drawText(ctx, "21:34", x: stageX + stageW - 22, y: 135, font: assets.ctFont(assets.monoMed, size: 14.5), color: C_INK, align: 2)
     // Highlighted moon menu bar item (steady macOS active highlight)
     let moonPill = CGRect(x: stageX + stageW - 140, y: 129, width: 52, height: 30)
     fillRoundedRect(ctx, moonPill, radius: 9, fill: C_BLUE.withAlpha(0.24), stroke: C_BLUE_BRIGHT.withAlpha(0.55), lineWidth: 1.2)
@@ -1621,7 +1623,7 @@ func renderScene08(_ ctx: CGContext, t: Double, assets: Assets) {
 
 // MARK: - Frame Entrypoint
 
-func renderFrame(_ ctx: CGContext, frame: Int, backdrop: NocturnalBackdrop, assets: Assets) {
+func renderFrame(_ ctx: CGContext, frame: Int, backdrop: NocturnalBackdrop, assets: Assets, showProgressBar: Bool = true) {
     let t = Double(frame) / FPS
 
     ctx.saveGState()
@@ -1640,7 +1642,7 @@ func renderFrame(_ ctx: CGContext, frame: Int, backdrop: NocturnalBackdrop, asse
     else if t <= T07_END + 0.05 { renderScene07(ctx, t: t, assets: assets) }
     else { renderScene08(ctx, t: t, assets: assets) }
 
-    drawChrome(ctx, t: t, assets: assets)
+    drawChrome(ctx, t: t, assets: assets, showProgressBar: showProgressBar)
     ctx.restoreGState()
 }
 
@@ -1724,8 +1726,9 @@ if mode == "stills" {
     if !posterPath.isEmpty {
         // Use Scene 02 (macOS menu bar + live Tonight app UI + Shy Butler) as the website poster
         // so it visually previews the real app in action right under the Hero instead of repeating it.
+        // Suppress the bottom playback progress hairline so the static 0:00 poster has no baked-in progress fill.
         let pf = Int(round(42.5 * FPS))
-        autoreleasepool { renderFrame(ctx, frame: pf, backdrop: backdrop, assets: assets) }
+        autoreleasepool { renderFrame(ctx, frame: pf, backdrop: backdrop, assets: assets, showProgressBar: false) }
         writePNG(ctx, to: posterPath)
     }
     let dt = Date().timeIntervalSince(t0)

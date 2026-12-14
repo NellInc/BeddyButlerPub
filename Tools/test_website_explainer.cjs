@@ -28,8 +28,8 @@ function makeEmitter() {
       list.push(fn);
       listeners.set(type, list);
     },
-    dispatch(type) {
-      for (const fn of listeners.get(type) || []) fn();
+    dispatch(type, event) {
+      for (const fn of listeners.get(type) || []) fn(event);
     }
   };
 }
@@ -41,6 +41,7 @@ function createHarness(options = {}) {
   const winEvents = makeEmitter();
 
   let activeElement = null;
+  let now = options.startTime ?? 1000;
   const focusCalls = [];
 
   const overlay = {
@@ -91,6 +92,7 @@ function createHarness(options = {}) {
     pause() {
       this.paused = true;
       this.pauseCalls += 1;
+      this.dispatch("pause");
     },
     play() {
       if (options.onPlay) return options.onPlay(video);
@@ -128,10 +130,22 @@ function createHarness(options = {}) {
   vm.runInNewContext(EXPLAINER_SOURCE, {
     document,
     window: windowObj,
-    HTMLMediaElement
+    HTMLMediaElement,
+    Date: { now: () => now }
   });
 
-  return { video, overlay, errorNote, audio, document, window: windowObj, focusCalls };
+  return {
+    video,
+    overlay,
+    errorNote,
+    audio,
+    document,
+    window: windowObj,
+    focusCalls,
+    advanceTime(ms) {
+      now += ms;
+    }
+  };
 }
 
 (async () => {
@@ -339,8 +353,129 @@ function createHarness(options = {}) {
     assert.equal(video.paused, true, "pagehide pauses video");
   }
 
+  // 6a. Rapid physical double-click on overlay: prevents and recovers from shadow-DOM pause within guard window.
+  {
+    let playCount = 0;
+    const { video, overlay, errorNote, advanceTime } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE,
+      onPlay(v) {
+        playCount += 1;
+        v.paused = false;
+        v.dispatch("play");
+        return Promise.resolve();
+      }
+    });
+    overlay.dispatch("click");
+    assert.equal(playCount, 1);
+    assert.equal(video.paused, false);
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
+
+    advanceTime(35);
+    const clickEvent = {
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      }
+    };
+    video.dispatch("click", clickEvent);
+    assert.equal(clickEvent.defaultPrevented, true, "second click within guard window calls preventDefault");
+
+    // Simulate browser shadow-DOM controls still pausing at t=0.03s despite preventDefault.
+    video.currentTime = 0.03;
+    video.paused = true;
+    video.dispatch("pause");
+    await settle();
+    assert.equal(playCount, 2, "unintended shadow-DOM double-click pause resumes playback");
+    assert.equal(video.paused, false, "video remains playing after rapid double-click");
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
+    assert.equal(errorNote.hidden, true);
+
+    // Subsequent intentional pause after guard window stays paused.
+    advanceTime(400);
+    video.currentTime = 1.5;
+    video.paused = true;
+    video.dispatch("pause");
+    await settle();
+    assert.equal(playCount, 2, "pause after guard window is respected");
+    assert.equal(video.paused, true);
+  }
+
+  // 6b. Rapid double-click while initial play() promise is still pending (AbortError).
+  {
+    let rejectFirstPlay = null;
+    let playCount = 0;
+    const { video, overlay, errorNote, advanceTime } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE,
+      onPlay(v) {
+        playCount += 1;
+        v.paused = false;
+        if (playCount === 1) {
+          return new Promise((_, reject) => {
+            rejectFirstPlay = reject;
+          });
+        }
+        v.dispatch("play");
+        return Promise.resolve();
+      }
+    });
+    overlay.dispatch("click");
+    advanceTime(30);
+    // Browser rejects pending play() with AbortError and fires pause.
+    rejectFirstPlay(Object.assign(new Error("Interrupted"), { name: "AbortError" }));
+    await settle();
+    assert.equal(overlay.hidden, true, "AbortError within guard window must not flash overlay back");
+    video.paused = true;
+    video.dispatch("pause");
+    await settle();
+    assert.equal(playCount, 2, "pause handler resumes playback cleanly");
+    assert.equal(video.paused, false);
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true);
+    assert.equal(errorNote.hidden, true);
+  }
+
+  // 6c. Intentional external pauses (audio sample, visibilitychange, pagehide) pause immediately even within guard window.
+  {
+    const { video, audio, document, window: win, advanceTime } = createHarness({
+      error: null,
+      networkState: HTMLMediaElement.NETWORK_IDLE
+    });
+
+    // Audio sample exclusivity at +50ms.
+    video.paused = true;
+    video.currentTime = 0;
+    document.getElementById("explainer-overlay").dispatch("click");
+    advanceTime(50);
+    audio.paused = false;
+    audio.dispatch("play");
+    await settle();
+    assert.equal(video.paused, true, "audio sample play immediately pauses video within guard window");
+
+    // visibilitychange hidden at +50ms.
+    video.currentTime = 0;
+    document.getElementById("explainer-overlay").dispatch("click");
+    advanceTime(50);
+    document.hidden = true;
+    document.dispatch("visibilitychange");
+    await settle();
+    assert.equal(video.paused, true, "visibilitychange hidden immediately pauses video within guard window");
+    document.hidden = false;
+
+    // pagehide at +50ms.
+    video.currentTime = 0;
+    document.getElementById("explainer-overlay").dispatch("click");
+    advanceTime(50);
+    win.dispatch("pagehide");
+    await settle();
+    assert.equal(video.paused, true, "pagehide immediately pauses video within guard window");
+  }
+
   console.log(
-    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, native controls toggling, click-before-canplay guard, pre-init and async errors, play() rejection handling, and playback lifecycle."
+    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, native controls toggling, click-before-canplay guard, pre-init and async errors, play() rejection handling, rapid double-click guard, and playback lifecycle."
   );
 })().catch(error => {
   console.error(error);

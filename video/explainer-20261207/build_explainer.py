@@ -21,8 +21,11 @@ import tempfile
 
 W, H = 1920, 1080
 FRAME_BYTES = W * H * 4
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
-SCRATCH_DEFAULT = "/Users/nellwatson/.gemini/antigravity/brain/e4995f93-0121-4caf-a481-e82f976e2af1/scratch/beddy-explainer"
+HERE = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
+CWEBP = shutil.which("cwebp") or "cwebp"
+SCRATCH_DEFAULT = os.environ.get("BEDDY_EXPLAINER_SCRATCH") or str(REPO_ROOT / "build" / "explainer-scratch")
 
 
 def read_exact(stream, n: int) -> bytearray:
@@ -91,7 +94,7 @@ def main() -> None:
             # Convert hero poster PNG to crisp 1920x1080 WebP using cwebp
             subprocess.run(
                 [
-                    "/opt/homebrew/bin/cwebp", "-quiet", "-q", "88", "-m", "6",
+                    CWEBP, "-quiet", "-q", "88", "-m", "6",
                     str(poster_png), "-o", str(out_poster_webp),
                 ],
                 check=True,
@@ -138,7 +141,8 @@ def main() -> None:
         else:
             video_args = [
                 "-c:v", "libx264", "-preset", args.preset, "-crf", "18", "-maxrate", "3400k", "-bufsize", "6800k",
-                "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1", "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", "150",
+                "-x264-params", "aq-mode=3:aq-strength=1.1:deblock=-1,-1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
+                "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", "150",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
             ]
         # Stage 1: video-only raw pipe encode with unbuffered pipes avoids ffmpeg multi-input
@@ -174,7 +178,7 @@ def main() -> None:
                 tmp_vid.unlink(missing_ok=True)
                 raise RuntimeError(f"Shard {k} exited with code {rc}")
 
-        # Stage 2: lossless stream-copy mux with AAC audio, mov_text captions, and +faststart.
+        # Stage 2: lossless stream-copy mux with AAC audio, mov_text captions, Rec.709 colr, and +faststart.
         mux_cmd = [
             FFMPEG, "-hide_banner", "-v", "error", "-y",
             "-i", str(tmp_vid),
@@ -182,10 +186,11 @@ def main() -> None:
             "-i", str(vtt_src),
             "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
             "-c:v", "copy",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
             "-c:s", "mov_text", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English",
             "-metadata", "title=Beddy Butler: Your Gracious Last Call for the Evening",
-            "-t", f"{duration_s:.3f}", "-movflags", "+faststart",
+            "-t", f"{duration_s:.3f}", "-movflags", "+faststart+write_colr",
             str(tmp_mp4),
         ]
         try:

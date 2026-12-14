@@ -4,6 +4,13 @@ const overlay = document.getElementById("explainer-overlay");
 const errorNote = document.getElementById("explainer-error");
 
 if (video && overlay) {
+  const DOUBLE_CLICK_GUARD_MS = 350;
+  let overlayActivatedAt = 0;
+  let intentionalPause = false;
+
+  const isWithinDoubleClickGuard = () =>
+    overlayActivatedAt > 0 && Date.now() - overlayActivatedAt < DOUBLE_CLICK_GUARD_MS;
+
   const hideOverlay = () => {
     overlay.hidden = true;
     video.controls = true;
@@ -16,6 +23,7 @@ if (video && overlay) {
   };
 
   const failed = () => {
+    overlayActivatedAt = 0;
     hideOverlay();
     if (errorNote) errorNote.hidden = false;
   };
@@ -31,21 +39,51 @@ if (video && overlay) {
   else showOverlay();
   overlay.addEventListener("click", () => {
     const keyboardFocus = overlay === document.activeElement;
+    overlayActivatedAt = Date.now();
+    intentionalPause = false;
     hideOverlay();
     if (keyboardFocus) video.focus({ preventScroll: true });
     const playPromise = video.play();
     if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch(() => {
+      playPromise.catch(error => {
         if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) return failed();
+        if (error && error.name === "AbortError" && isWithinDoubleClickGuard()) return;
+        overlayActivatedAt = 0;
         showOverlay();
         if (!overlay.hidden && keyboardFocus && document.activeElement === video) overlay.focus({ preventScroll: true });
       });
     }
   });
 
+  // Guard against a rapid double-click on the overlay leaking its second click onto
+  // newly revealed native video controls and immediately pausing at t ~= 0.01-0.05s.
+  video.addEventListener("click", event => {
+    if (isWithinDoubleClickGuard() && event && typeof event.preventDefault === "function") {
+      event.preventDefault();
+    }
+  });
+
+  video.addEventListener("pause", () => {
+    if (intentionalPause) {
+      intentionalPause = false;
+      return;
+    }
+    if (!video.ended && !video.error && !document.hidden && isWithinDoubleClickGuard()) {
+      overlayActivatedAt = 0;
+      const resumePromise = video.play();
+      if (resumePromise && typeof resumePromise.catch === "function") {
+        resumePromise.catch(() => {
+          if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) return failed();
+          showOverlay();
+        });
+      }
+    }
+  });
+
   // Seeking from the poster or replay screen can leave playback paused.
   video.addEventListener("seeking", hideOverlay);
   video.addEventListener("play", () => {
+    intentionalPause = false;
     hideOverlay();
     if (errorNote) errorNote.hidden = true;
     for (const audio of document.querySelectorAll("audio")) {
@@ -53,17 +91,23 @@ if (video && overlay) {
     }
   });
 
-  video.addEventListener("ended", showOverlay);
-
-  for (const audio of document.querySelectorAll("audio")) {
-    audio.addEventListener("play", () => {
-      if (!video.paused) video.pause();
-    });
-  }
+  video.addEventListener("ended", () => {
+    overlayActivatedAt = 0;
+    showOverlay();
+  });
 
   const pauseVideo = () => {
-    if (!video.paused) video.pause();
+    overlayActivatedAt = 0;
+    if (!video.paused) {
+      intentionalPause = true;
+      video.pause();
+    }
   };
+
+  for (const audio of document.querySelectorAll("audio")) {
+    audio.addEventListener("play", pauseVideo);
+  }
+
   window.addEventListener("pagehide", pauseVideo);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pauseVideo();

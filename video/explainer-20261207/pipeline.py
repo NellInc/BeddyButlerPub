@@ -8,8 +8,10 @@ import base64
 import difflib
 import hashlib
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import wave
 
@@ -18,12 +20,11 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
 SCRATCH = pathlib.Path(
-    '/Users/nellwatson/.gemini/antigravity/brain/e4995f93-0121-4caf-a481-e82f976e2af1/scratch/beddy-explainer'
+    os.environ.get('BEDDY_EXPLAINER_SCRATCH') or (REPO / 'build' / 'explainer-scratch')
 )
-SCRATCH.mkdir(parents=True, exist_ok=True)
 API = 'https://openrouter.ai/api/v1'
-FFMPEG = '/opt/homebrew/bin/ffmpeg'
-FFPROBE = '/opt/homebrew/bin/ffprobe'
+FFMPEG = shutil.which('ffmpeg') or 'ffmpeg'
+FFPROBE = shutil.which('ffprobe') or 'ffprobe'
 RATE = 48000
 NARRATION_OFFSET_S = 1.8
 OUTRO_TAIL_S = 3.4
@@ -40,10 +41,11 @@ def write_json(path: pathlib.Path, obj) -> None:
 
 
 def get_openrouter_key() -> str:
+    env_key = os.environ.get('OPENROUTER_API_KEY', '').strip()
+    if env_key:
+        return env_key
     for svc, acct in [
         ('openrouter', 'api-key'),
-        ('OPENROUTER_API_KEY', 'nellwatson'),
-        ('aiguardians-openrouter', 'api-key'),
     ]:
         for cmd in (
             ['security', 'find-generic-password', '-s', svc, '-a', acct, '-w'],
@@ -52,7 +54,7 @@ def get_openrouter_key() -> str:
             p = subprocess.run(cmd, capture_output=True, text=True)
             if p.returncode == 0 and p.stdout.strip():
                 return p.stdout.strip()
-    raise RuntimeError('OpenRouter API key not found in macOS Keychain')
+    raise RuntimeError('OpenRouter API key not found in OPENROUTER_API_KEY or macOS Keychain')
 
 
 def make_session() -> requests.Session:
@@ -583,7 +585,7 @@ def align_and_build_vtt(s: requests.Session) -> None:
     vtt_pub.write_text(vtt_content, encoding='utf-8')
 
     receipt = {
-        'audio_analyzed': str(narr_wav),
+        'audio_analyzed': narr_wav.name,
         'narration_wav_sha256': mix_manifest['sha256']['narration.wav'],
         'final_audio_wav_sha256': mix_manifest['sha256']['final-audio.wav'],
         'narration_offset_seconds': offset,
@@ -595,7 +597,7 @@ def align_and_build_vtt(s: requests.Session) -> None:
         'vtt_path': 'Website/assets/beddy-butler-explainer.vtt',
         'vtt_sha256': sha256_bytes(vtt_content.encode('utf-8')),
         'chapters': chapters,
-        'transcript_text': d.get('text', ''),
+        'raw_asr_transcript_text': d.get('text', ''),
     }
     write_json(ROOT / 'captions-receipt.json', receipt)
     print(f'Wrote {vtt_pub} ({len(cues)} cues, {len(asr_words)} measured words -> {len(aligned)} script tokens)', flush=True)
@@ -603,9 +605,14 @@ def align_and_build_vtt(s: requests.Session) -> None:
 
 
 def main():
+    global SCRATCH
     ap = argparse.ArgumentParser()
     ap.add_argument('step', choices=['all', 'narration', 'music', 'mix', 'align'])
+    ap.add_argument('--scratch', default='')
     args = ap.parse_args()
+    if args.scratch:
+        SCRATCH = pathlib.Path(args.scratch)
+    SCRATCH.mkdir(parents=True, exist_ok=True)
     s = make_session() if args.step in ('all', 'narration', 'music', 'align') else None
     if args.step in ('all', 'narration'):
         synthesize_narration(s)
