@@ -3457,9 +3457,12 @@ final class BeddyButlerTimerTests: XCTestCase {
         }
         settings.updateAlternateStartSeconds(6 * 3_600 + 30 * 60)
         settings.updateAlternateBedSeconds(8 * 3_600)
+        // With Monday off, that night's sleep is the one on Tuesday morning.
+        settings.updateActiveWeekday(2, isActive: false)
         let evening = date(2026, 12, 14, 20, calendar: cal)
         settings.enableTonightOverride(on: evening)
         settings.updateTonightOverrideStartSeconds(23 * 3_600, at: evening)
+        settings.updateTonightOverrideBedSeconds(2 * 3_600, at: evening)
 
         // Monday's adjusted night is over and replaced Tuesday morning's sleep. Wednesday evening is next.
         let now = date(2026, 12, 15, 2, 30, calendar: cal)
