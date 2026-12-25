@@ -111,7 +111,7 @@ enum BedtimeScheduleSelection: Equatable, Sendable {
 struct WeeklyBedtimeSchedule: Equatable, Sendable {
     static let noonSeconds = 12 * 3_600
     /// Times that begin before this belong to the night before: Friday at 00:30 is early on Saturday.
-    static let smallHoursEndSeconds = 6 * 3_600
+    static let smallHoursEndSeconds = 5 * 3_600
     /// Two windows at least this far apart are separate sleeps, not one night.
     static let separateSleepSeconds = 6 * 3_600
 
@@ -169,8 +169,20 @@ struct WeeklyBedtimeSchedule: Equatable, Sendable {
     }
 
     /// Whether usual times begin in the small hours of the day after their night.
-    static func beginsNextDay(start: Int, bed: Int) -> Bool {
-        start < smallHoursEndSeconds && beginsAfterMidnight(start: start, bed: bed)
+    ///
+    /// People who sleep in the morning have one sleep a day, so beside such a schedule every weekday keeps
+    /// its own date. Small hours on Saturday and a morning on Friday would otherwise share a weekday.
+    func beginsNextDay(start: Int, bed: Int) -> Bool {
+        start < Self.smallHoursEndSeconds && Self.beginsAfterMidnight(start: start, bed: bed) && !includesMorningSleep
+    }
+
+    private var includesMorningSleep: Bool {
+        Self.isMorningSleep(start: startSeconds, bed: bedSeconds)
+            || alternateScheduleEnabled && Self.isMorningSleep(start: alternateStartSeconds, bed: alternateBedSeconds)
+    }
+
+    private static func isMorningSleep(start: Int, bed: Int) -> Bool {
+        start >= smallHoursEndSeconds && beginsAfterMidnight(start: start, bed: bed)
     }
 
     /// In the small hours or the morning. A window that lasts into the evening is its own day's.
@@ -221,14 +233,15 @@ struct WeeklyBedtimeSchedule: Equatable, Sendable {
 
     func regularWindowBeginsNextDay(on night: Date, calendar: Calendar) -> Bool {
         times(of: regularSelection(for: night, calendar: calendar))
-            .map { Self.beginsNextDay(start: $0.start, bed: $0.bed) } ?? false
+            .map { beginsNextDay(start: $0.start, bed: $0.bed) } ?? false
     }
 
-    /// Whether the regular window on `day` is a sleep in its morning. It is listed under its own day, but
-    /// a one-night adjustment to the evening before replaces it.
+    /// Whether the regular window on `day` is a sleep in the early hours of that same day. It is listed under
+    /// its own day, but a one-night adjustment to the evening before replaces it.
     func regularWindowIsMorningSleep(on day: Date, calendar: Calendar) -> Bool {
         guard let times = times(of: regularSelection(for: day, calendar: calendar)) else { return false }
-        return times.start >= Self.smallHoursEndSeconds && Self.beginsAfterMidnight(start: times.start, bed: times.bed)
+        return Self.beginsAfterMidnight(start: times.start, bed: times.bed)
+            && !beginsNextDay(start: times.start, bed: times.bed)
     }
 
     /// Whether the window of `night` begins in the small hours of the adjusted day. New times for the coming
@@ -269,7 +282,7 @@ struct WeeklyBedtimeSchedule: Equatable, Sendable {
             return false
         }
         let day = AppSettings.secondsPerDay
-        let ownStart = own.start + (Self.beginsNextDay(start: own.start, bed: own.bed) ? day : 0)
+        let ownStart = own.start + (beginsNextDay(start: own.start, bed: own.bed) ? day : 0)
         let ownEnd = ownStart + (own.bed - own.start + day) % day
         let nextStart = next.start + day
         let adjustedStart = oneNightOverride.startSeconds + (oneNightOverride.startsNextDay ? day : 0)

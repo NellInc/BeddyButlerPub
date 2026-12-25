@@ -233,6 +233,12 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // An update that was cut short while it moved the weekdays carries on where it stopped.
+        if let moved = defaults.object(forKey: UserDefaultKeys.weekdaysNameNights.rawValue) as? [String: Any] {
+            for key in [UserDefaultKeys.activeWeekdays, .alternateScheduleWeekdays, .rotationAnchorDate] {
+                if let value = moved[key.rawValue] { defaults.set(value, forKey: key.rawValue) }
+            }
+        }
         let hadExistingConfiguration = Self.hasExistingConfiguration(in: defaults)
         startSeconds = Self.readSeconds(
             key: .startTimeValue,
@@ -362,8 +368,14 @@ final class AppSettings: ObservableObject {
             (defaults.object(forKey: UserDefaultKeys.hasActivatedSchedule.rawValue) as? Bool)
             ?? (alreadyCompleted || hadExistingConfiguration)
         defaults.set(hasActivatedSchedule, forKey: UserDefaultKeys.hasActivatedSchedule.rawValue)
-        if !defaults.bool(forKey: UserDefaultKeys.weekdaysNameNights.rawValue) {
+        if defaults.object(forKey: UserDefaultKeys.weekdaysNameNights.rawValue) == nil {
             moveSavedWeekdaysToTheirNights()
+            defaults.set(
+                [
+                    UserDefaultKeys.activeWeekdays.rawValue: activeWeekdays.sorted(),
+                    UserDefaultKeys.alternateScheduleWeekdays.rawValue: alternateScheduleWeekdays.sorted(),
+                    UserDefaultKeys.rotationAnchorDate.rawValue: rotationAnchorCalendarDate.storedValue,
+                ] as [String: Any], forKey: UserDefaultKeys.weekdaysNameNights.rawValue)
         }
         persistAll()
     }
@@ -371,22 +383,35 @@ final class AppSettings: ObservableObject {
     /// Before 2.0.9 a weekday was the day a window began on, so Friday at 00:30 came early on Friday. It now
     /// names the night, and an existing schedule moves with it so that every reminder keeps its time. Two
     /// schedules on either side of midnight could give one night two windows and the next none. Those keep
-    /// their weekdays, which now mean what they say.
+    /// their weekdays, which now mean what they say, and so does a rotation between them.
     private func moveSavedWeekdaysToTheirNights(calendar: Calendar = .autoupdatingCurrent) {
+        let schedule = weeklySchedule(oneNightOverride: nil)
         let primary = (start: startSeconds, bed: bedSeconds)
-        let alternate =
-            alternateScheduleEnabled ? (start: alternateStartSeconds, bed: alternateBedSeconds) : primary
+        let alternate = (start: alternateStartSeconds, bed: alternateBedSeconds)
         // Equal times make no window, so nights off move with the other schedule.
         func moves(_ times: (start: Int, bed: Int), with other: (start: Int, bed: Int)) -> Bool {
             let times = times.start == times.bed ? other : times
-            return WeeklyBedtimeSchedule.beginsNextDay(start: times.start, bed: times.bed)
+            return schedule.beginsNextDay(start: times.start, bed: times.bed)
         }
+        func dayBefore(_ weekdays: Set<Int>) -> Set<Int> { Set(weekdays.map { $0 == 1 ? 7 : $0 - 1 }) }
         let primaryMoves = moves(primary, with: alternate)
         let alternateMoves = moves(alternate, with: primary)
-        let rotates = alternateScheduleEnabled && alternateSchedulePattern == .rotatingCycle
-        guard primaryMoves || alternateMoves, primaryMoves == alternateMoves || !rotates else { return }
+        if primaryMoves, alternateMoves {
+            // Everything moves, including the days and the cycle that are not in use now but may be again.
+            activeWeekdays = dayBefore(activeWeekdays)
+            alternateScheduleWeekdays = dayBefore(alternateScheduleWeekdays)
+            if let anchor = calendar.date(byAdding: .day, value: -1, to: rotationAnchorDate) {
+                rotationAnchorCalendarDate = LocalCalendarDate(date: anchor, calendar: calendar)
+            }
+            return
+        }
+        guard alternateScheduleEnabled else {
+            if primaryMoves { activeWeekdays = dayBefore(activeWeekdays) }
+            return
+        }
+        guard alternateSchedulePattern == .selectedWeekdays, primaryMoves || alternateMoves else { return }
 
-        let alternateDays = alternateScheduleEnabled && !rotates ? alternateScheduleWeekdays : []
+        let alternateDays = alternateScheduleWeekdays
         var nights: Set<Int> = []
         var alternateNights: Set<Int> = []
         for night in 1...7 {
@@ -400,11 +425,7 @@ final class AppSettings: ObservableObject {
             if !hasPrimary, alternateDays.contains(alternateDay) { alternateNights.insert(night) }
         }
         activeWeekdays = nights
-        if rotates, let anchor = calendar.date(byAdding: .day, value: -1, to: rotationAnchorDate) {
-            rotationAnchorCalendarDate = LocalCalendarDate(date: anchor, calendar: calendar)
-        } else if alternateScheduleEnabled {
-            alternateScheduleWeekdays = alternateNights
-        }
+        alternateScheduleWeekdays = alternateNights
     }
 
     var weeklySchedule: WeeklyBedtimeSchedule {
@@ -633,7 +654,7 @@ final class AppSettings: ObservableObject {
 
     /// Starts a one-night adjustment for the night in progress at `date`, or for the coming night.
     ///
-    /// It starts from the times that night would otherwise use, or from the primary times on a night
+    /// It starts from the times that night would otherwise use, or from the regular times on a night
     /// off. A window that begins after midnight belongs to the evening before, whichever side of
     /// midnight `date` is on.
     func enableTonightOverride(
@@ -648,10 +669,13 @@ final class AppSettings: ObservableObject {
         {
             seedDay = window.anchorDay
         }
-        var seed = (start: startSeconds, bed: bedSeconds)
-        if let usual = base.times(for: seedDay, calendar: calendar), usual.start != usual.bed { seed = usual }
-        tonightOverrideStartSeconds = seed.start
-        tonightOverrideBedSeconds = seed.bed
+        let regular = (start: startSeconds, bed: bedSeconds)
+        let other = (start: alternateStartSeconds, bed: alternateBedSeconds)
+        // Equal times are a night off too.
+        let usual = [base.times(for: seedDay, calendar: calendar), regular, other].compactMap { $0 }
+            .first { $0.start != $0.bed }
+        tonightOverrideStartSeconds = (usual ?? regular).start
+        tonightOverrideBedSeconds = (usual ?? regular).bed
         tonightOverrideCalendarDate = LocalCalendarDate(date: today, calendar: calendar)
         placeTonightOverride(at: date, calendar: calendar)
         defaults.set(
@@ -748,6 +772,7 @@ final class AppSettings: ObservableObject {
         // Last evening's own window, still running after midnight, stays replaced until it would have ended.
         let lastNight = calculator.window(on: yesterday, schedule: regular)
         if let lastNight, lastNight.start < today, lastNight.contains(date) { return true }
+        if adjustmentRepeatsComingNight(today, at: date, calendar: calendar) { return false }
         guard let bedtime = WallClockDateResolver.date(seconds: bedSeconds, on: today, calendar: calendar) else {
             return false
         }
@@ -770,6 +795,21 @@ final class AppSettings: ObservableObject {
         }
         return isDistinctEarlyMorningWindow(
             on: today, startSeconds: startSeconds, bedSeconds: bedSeconds, calendar: calendar)
+    }
+
+    /// Whether the times are the usual small hours of the night that comes on `today`, now that last night's
+    /// bedtime has passed. They mean that night, so switching an adjustment on changes nothing by itself.
+    private func adjustmentRepeatsComingNight(_ today: Date, at date: Date, calendar: Calendar) -> Bool {
+        let regular = weeklySchedule(oneNightOverride: nil)
+        guard regular.regularWindowBeginsNextDay(on: today, calendar: calendar),
+            let usual = regular.times(for: today, calendar: calendar),
+            usual == (tonightOverrideStartSeconds, tonightOverrideBedSeconds),
+            let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+            let lastNight = ScheduleCalculator(calendar: calendar).window(on: yesterday, schedule: regular)
+        else {
+            return false
+        }
+        return lastNight.end <= date
     }
 
     /// When the regular night that `adjustment` replaces is over. A sleep on the following morning is
@@ -820,7 +860,7 @@ final class AppSettings: ObservableObject {
         guard startSeconds <= bedSeconds,
             let nextDay = calendar.date(byAdding: .day, value: 1, to: anchor),
             let sameDayEnd = WallClockDateResolver.date(seconds: bedSeconds, on: anchor, calendar: calendar),
-            sameDayEnd <= date
+            sameDayEnd <= date || adjustmentRepeatsComingNight(anchor, at: date, calendar: calendar)
         else {
             return false
         }
@@ -1167,7 +1207,6 @@ final class AppSettings: ObservableObject {
         defaults.set(voiceVolume, forKey: UserDefaultKeys.voiceVolume.rawValue)
         defaults.set(nudgeDelivery.rawValue, forKey: UserDefaultKeys.nudgeDelivery.rawValue)
         defaults.set(activeWeekdays.sorted(), forKey: UserDefaultKeys.activeWeekdays.rawValue)
-        defaults.set(true, forKey: UserDefaultKeys.weekdaysNameNights.rawValue)
         defaults.set(alternateScheduleEnabled, forKey: UserDefaultKeys.alternateScheduleEnabled.rawValue)
         defaults.set(
             alternateScheduleWeekdays.sorted(),
@@ -1241,6 +1280,8 @@ final class AppSettings: ObservableObject {
             defaults.set(false, forKey: UserDefaultKeys.isMuted.rawValue)
         }
         defaults.set(mutedWholeWindow, forKey: UserDefaultKeys.mutedWholeWindow.rawValue)
+        // Last, because until then it holds the weekdays that an update is moving.
+        defaults.set(true, forKey: UserDefaultKeys.weekdaysNameNights.rawValue)
     }
 
     private func announceChange(restoringDefaults: Bool = false) {

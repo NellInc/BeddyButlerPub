@@ -158,17 +158,15 @@ final class BeddyButlerWallClockTests: XCTestCase {
         )
         XCTAssertTrue(dstPreview.contains("23:00 to 02:30 next day"), dstPreview)
 
-        // A window starting inside the 29 March 2026 gap (01:30 -> 02:15) begins at 02:00.
-        let springDay = try XCTUnwrap(
-            london.date(from: DateComponents(year: 2026, month: 3, day: 29, hour: 12))
-        )
+        // A window starting inside the 29 March 2026 gap (01:30 -> 02:15) begins at 02:00. Those small
+        // hours are Saturday night's, so they are listed under 28 March.
         let gapStartSchedule = WeeklyBedtimeSchedule.everyNight(
             startSeconds: 1 * 3_600 + 30 * 60,
             bedSeconds: 2 * 3_600 + 15 * 60
         )
         let gapStartPreview = PreferencesView.schedulePreview(
             offset: 0,
-            referenceDate: springDay,
+            referenceDate: springEve,
             schedule: gapStartSchedule,
             primaryName: "Regular",
             alternateName: "Alternate",
@@ -184,7 +182,7 @@ final class BeddyButlerWallClockTests: XCTestCase {
         )
         let emptyGapPreview = PreferencesView.schedulePreview(
             offset: 0,
-            referenceDate: springDay,
+            referenceDate: springEve,
             schedule: emptyGapSchedule,
             primaryName: "Regular",
             alternateName: "Alternate",

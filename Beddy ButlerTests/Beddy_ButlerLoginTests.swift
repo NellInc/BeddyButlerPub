@@ -157,14 +157,17 @@ final class BeddyButlerLoginTests: XCTestCase {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         defer { NSStatusBar.system.removeStatusItem(item) }
         let button = try XCTUnwrap(item.button)
-        try await wait { button.window?.isVisible == true }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = false
         popover.contentViewController = NSHostingController(rootView: Button("Good night") {}.padding(40))
         defer { popover.close() }
 
-        AppDelegate.show(popover, from: button)
+        // Nothing opens from a new icon until the menu bar has given it a place.
+        try await wait {
+            if !popover.isShown { AppDelegate.show(popover, from: button) }
+            return popover.isShown
+        }
         let panel = try XCTUnwrap(popover.contentViewController?.view.window)
         try await wait { panel.isKeyWindow }
         XCTAssertTrue(panel.isKeyWindow)

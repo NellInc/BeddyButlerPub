@@ -316,9 +316,9 @@ final class BeddyButlerTimerTests: XCTestCase {
         let friday = date(2026, 7, 24, 0, calendar: calendar)
         // Friday only, in minutes after midnight, and the day of July that the window begins on.
         for (start, bed, day) in [
-            (1_320, 1_380, 24), (1_320, 60, 24), (0, 90, 25), (30, 120, 25), (359, 420, 25),
+            (1_320, 1_380, 24), (1_320, 60, 24), (0, 90, 25), (30, 120, 25), (299, 420, 25),
             // A sleep that begins in the morning or lasts into the evening is its own day's.
-            (360, 480, 24), (300, 1_140, 24),
+            (300, 480, 24), (240, 1_140, 24),
         ] {
             let schedule = WeeklyBedtimeSchedule(
                 startSeconds: start * 60, bedSeconds: bed * 60, activeWeekdays: [6],
@@ -350,6 +350,34 @@ final class BeddyButlerTimerTests: XCTestCase {
             let nudge = try XCTUnwrap(calculator.nextNudge(after: moment, interval: 300, schedule: schedule))
             XCTAssertEqual(nudge.fireDate, start.addingTimeInterval(300))
             moment = window.end
+        }
+    }
+
+    func testWeekdaysKeepTheirOwnDatesBesideASleepInTheMorning() throws {
+        let calendar = calendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let monday = date(2026, 7, 20, 0, calendar: calendar)
+        let mornings = (start: 8 * 3_600, bed: 9 * 3_600)
+        let smallHours = (start: 1 * 3_600, bed: 2 * 3_600)
+        let weekend: (AlternateSchedulePattern, [Int]) = (.selectedWeekdays, [1, 7])
+        let twoDaysEach: (AlternateSchedulePattern, [Int]) = (.rotatingCycle, [])
+        // The regular and the other times, how they alternate, and the hour that each day begins at.
+        for (regular, other, (pattern, weekdays), hours) in [
+            (mornings, smallHours, weekend, [8, 8, 8, 8, 8, 1, 1, 8]),
+            (smallHours, mornings, weekend, [1, 1, 1, 1, 1, 8, 8, 1]),
+            (mornings, smallHours, twoDaysEach, [8, 8, 1, 1, 8, 8, 1, 1]),
+        ] {
+            let schedule = WeeklyBedtimeSchedule(
+                startSeconds: regular.start, bedSeconds: regular.bed, activeWeekdays: Set(1...7),
+                alternateScheduleEnabled: true, alternateWeekdays: Set(weekdays),
+                alternateStartSeconds: other.start, alternateBedSeconds: other.bed, alternatePattern: pattern,
+                rotationAnchorDate: monday, rotationPrimaryDays: 2, rotationAlternateDays: 2)
+            for (offset, hour) in hours.enumerated() {
+                let day = date(2026, 7, 20 + offset, 0, calendar: calendar)
+                let window = try XCTUnwrap(calculator.window(containingOrAfter: day, schedule: schedule))
+                XCTAssertEqual(window.start, date(2026, 7, 20 + offset, hour, calendar: calendar))
+                XCTAssertEqual(window.anchorDay, day)
+            }
         }
     }
 
@@ -2381,8 +2409,9 @@ final class BeddyButlerTimerTests: XCTestCase {
             XCTAssertEqual(startInGap.duration, 30 * 60, accuracy: 1, greenlandZone)
         }
 
+        // Small hours are asked for by the night before.
         let lordHowe = calendar(timeZone: "Australia/Lord_Howe")
-        let lordHoweDay = date(2026, 10, 4, 0, calendar: lordHowe)
+        let lordHoweDay = date(2026, 10, 3, 0, calendar: lordHowe)
         let lordHoweEndInGap = try XCTUnwrap(
             ScheduleCalculator(calendar: lordHowe).window(
                 on: lordHoweDay,
@@ -2405,7 +2434,7 @@ final class BeddyButlerTimerTests: XCTestCase {
         XCTAssertEqual(lordHoweStartInGap.duration, 30 * 60, accuracy: 1)
 
         let troll = calendar(timeZone: "Antarctica/Troll")
-        let trollDay = date(2026, 3, 29, 0, calendar: troll)
+        let trollDay = date(2026, 3, 28, 0, calendar: troll)
         let trollEndInGap = try XCTUnwrap(
             ScheduleCalculator(calendar: troll).window(
                 on: trollDay,
@@ -2423,8 +2452,8 @@ final class BeddyButlerTimerTests: XCTestCase {
 
         // Standard zones remain intact.
         for (tzID, y, m, d, sh, sm, bh, bm) in [
-            ("America/New_York", 2026, 3, 8, 1, 30, 2, 30),
-            ("Europe/London", 2026, 3, 29, 0, 30, 1, 30),
+            ("America/New_York", 2026, 3, 7, 1, 30, 2, 30),
+            ("Europe/London", 2026, 3, 28, 0, 30, 1, 30),
             ("America/Santiago", 2026, 9, 5, 23, 30, 0, 30),
             ("America/Havana", 2026, 3, 7, 23, 30, 0, 30),
         ] {
@@ -2461,20 +2490,19 @@ final class BeddyButlerTimerTests: XCTestCase {
                 let gapStartMinutes = ((before.hour ?? 0) * 60 + (before.minute ?? 0) + 1) % 1_440
                 let gapMidMinutes = (gapStartMinutes + shift / 120) % 1_440
                 let startBeforeGap = (gapStartMinutes - 30 + 1_440) % 1_440
-                let anchorDay =
-                    startBeforeGap < gapMidMinutes && gapStartMinutes == 0
-                    ? cal.startOfDay(for: tr) : cal.startOfDay(for: tr.addingTimeInterval(-60))
                 let sched = WeeklyBedtimeSchedule.everyNight(
                     startSeconds: startBeforeGap * 60,
                     bedSeconds: gapMidMinutes * 60
                 )
-                if let win = ScheduleCalculator(calendar: cal).window(on: anchorDay, schedule: sched) {
-                    XCTAssertLessThanOrEqual(
-                        win.duration,
-                        4 * 3_600,
-                        "Runaway DST window in \(tzID): \(win.duration / 3_600)h"
-                    )
-                }
+                let win = try XCTUnwrap(
+                    ScheduleCalculator(calendar: cal).window(
+                        containingOrAfter: tr.addingTimeInterval(-60), schedule: sched), tzID)
+                XCTAssertTrue(win.start < tr && win.end >= tr, "Not the window around the change in \(tzID)")
+                XCTAssertLessThanOrEqual(
+                    win.duration,
+                    4 * 3_600,
+                    "Runaway DST window in \(tzID): \(win.duration / 3_600)h"
+                )
             }
         }
     }
