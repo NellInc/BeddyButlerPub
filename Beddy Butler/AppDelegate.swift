@@ -53,6 +53,18 @@ enum NotchSafePopoverPlacement {
         return unobscuredFrame.insetBy(dx: margin, dy: margin)
     }
 
+    /// Moves a window just far enough to bring the panel it shows inside. The window has an invisible border
+    /// around the panel, and moving it for the border's sake makes the panel hop when AppKit places it again.
+    static func windowFrame(_ window: NSRect, showing panel: NSRect, inside usableFrame: NSRect) -> NSRect {
+        let adjusted = clampedFrame(panel, inside: usableFrame)
+        return NSRect(
+            x: window.minX + (adjusted.minX - panel.minX),
+            y: window.minY + (adjusted.minY - panel.minY),
+            width: window.width + (adjusted.width - panel.width),
+            height: window.height + (adjusted.height - panel.height)
+        )
+    }
+
     static func clampedFrame(_ frame: NSRect, inside usableFrame: NSRect) -> NSRect {
         var result = frame
         result.size.width = min(result.width, usableFrame.width)
@@ -161,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.appearance = NSAppearance(named: .darkAqua)
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: makeTonightPopoverView())
+        popover.contentViewController = Self.panelContent(makeTonightPopoverView())
         return popover
     }()
 
@@ -485,6 +497,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         positionStatusPopoverClearOfScreenObstructions()
     }
 
+    /// Keeps the panel to the size of its content. Left alone, SwiftUI says how big a view is only once it is on
+    /// screen, so the panel opens in the wrong place, and lets it be too tall, so it never gets shorter again.
+    static func panelContent(_ view: some View) -> NSViewController {
+        let content = NSHostingController(rootView: view)
+        content.sizingOptions = .preferredContentSize
+        return content
+    }
+
     /// Opens a panel with the keyboard, so that Esc closes it and Command + comma opens Preferences.
     /// The app in front stays active.
     static func show(_ popover: NSPopover, from button: NSView) {
@@ -562,7 +582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     private func positionStatusPopoverClearOfScreenObstructions() {
         guard statusPopover.isShown,
-            let popoverWindow = statusPopover.contentViewController?.view.window,
+            let panel = statusPopover.contentViewController?.view, let popoverWindow = panel.window,
             let screen = statusItem?.button?.window?.screen ?? popoverWindow.screen ?? NSScreen.main
         else {
             return
@@ -573,8 +593,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             visibleFrame: screen.visibleFrame,
             safeAreaInsets: screen.safeAreaInsets
         )
-        let adjustedFrame = NotchSafePopoverPlacement.clampedFrame(
+        let adjustedFrame = NotchSafePopoverPlacement.windowFrame(
             popoverWindow.frame,
+            showing: popoverWindow.convertToScreen(panel.convert(panel.bounds, to: nil)),
             inside: usableFrame
         )
         guard adjustedFrame != popoverWindow.frame else { return }

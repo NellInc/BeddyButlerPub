@@ -257,8 +257,9 @@ repeat {
     if let candidate = snapshot.first(where: {
         (attribute(kAXRoleAttribute as CFString, of: $0) as? String)
             == (kAXMenuBarItemRole as String)
-            && (attribute(kAXDescriptionAttribute as CFString, of: $0) as? String)
-                == "Beddy Butler"
+            // The label goes on to say more when no nudge is scheduled, as before set-up is finished.
+            && (attribute(kAXDescriptionAttribute as CFString, of: $0) as? String)?
+                .hasPrefix("Beddy Butler") == true
     }),
         let positionValue = axValueAttribute(kAXPositionAttribute as CFString, of: candidate),
         let sizeValue = axValueAttribute(kAXSizeAttribute as CFString, of: candidate)

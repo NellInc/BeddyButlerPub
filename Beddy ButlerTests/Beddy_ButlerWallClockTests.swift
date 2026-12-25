@@ -397,6 +397,22 @@ final class BeddyButlerWallClockTests: XCTestCase {
         XCTAssertEqual(adjustedBottomRight.minY, 8)
     }
 
+    func testOnlyTheVisiblePanelHasToClearTheMenuBar() {
+        // Where macOS 26 puts the panel on a 1024 by 768 screen: 13 points of border, 12 points below the menu bar.
+        let usableFrame = NSRect(x: 8, y: 71, width: 1_008, height: 658)
+        let window = NSRect(x: 565, y: 289, width: 446, height: 450)
+        func placed(_ window: NSRect) -> NSRect {
+            NotchSafePopoverPlacement.windowFrame(
+                window,
+                showing: window.insetBy(dx: 13, dy: 13),
+                inside: usableFrame
+            )
+        }
+        XCTAssertEqual(placed(window), window)
+        // Twenty points higher, the panel itself would come too close.
+        XCTAssertEqual(placed(window.offsetBy(dx: 0, dy: 20)), window.offsetBy(dx: 0, dy: 3))
+    }
+
     func testOversizedPopoverIsFittedInsideTheUsableFrame() {
         let usableFrame = NSRect(x: 8, y: 8, width: 320, height: 360)
         let oversized = NSRect(x: -40, y: -70, width: 390, height: 520)

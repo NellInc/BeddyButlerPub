@@ -176,7 +176,7 @@ struct AboutBeddyButlerView: View {
             .padding(.horizontal, 48)
             .padding(.vertical, 40)
         }
-        .frame(width: 520, height: 650)
+        .frame(width: 520, height: 560)
         .preferredColorScheme(.dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("About Beddy Butler")
@@ -187,7 +187,7 @@ struct AboutBeddyButlerView: View {
 final class AboutWindowController: NSWindowController {
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 650),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -200,7 +200,10 @@ final class AboutWindowController: NSWindowController {
         window.isRestorable = false
         window.backgroundColor = .clear
         window.appearance = NSAppearance(named: .darkAqua)
-        window.contentViewController = NSHostingController(rootView: AboutBeddyButlerView())
+        let content = NSHostingController(rootView: AboutBeddyButlerView())
+        window.contentViewController = content
+        // SwiftUI measures its view later, and a window centred before that opens to the right of the middle.
+        window.setContentSize(content.view.fittingSize)
         window.center()
 
         super.init(window: window)

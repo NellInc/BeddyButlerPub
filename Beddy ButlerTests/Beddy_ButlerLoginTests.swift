@@ -182,6 +182,66 @@ final class BeddyButlerLoginTests: XCTestCase {
         XCTAssertFalse(popover.isShown)
     }
 
+    private final class Rows: ObservableObject {
+        @Published var extra: CGFloat = 0
+    }
+
+    /// Like the Tonight panel: a backdrop that would fill any height, behind rows that come and go.
+    /// Wide enough to leave the screen on a Mac with few menu bar icons, unless it moves left of its arrow.
+    private struct PanelWithRows: View {
+        @ObservedObject var rows: Rows
+
+        var body: some View {
+            ZStack {
+                Color.black
+                Color.clear.frame(height: 200 + rows.extra)
+            }
+            .frame(width: 700)
+        }
+    }
+
+    @MainActor
+    func testThePanelFollowsItsContentAndStaysOnTheScreen() async throws {
+        guard ProcessInfo.processInfo.environment["BEDDY_KEYBOARD_PROOF"] == "1" else {
+            throw XCTSkip("Takes the keyboard, so it runs in CI, where nobody is typing")
+        }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let button = try XCTUnwrap(item.button)
+        let rows = Rows()
+        let popover = NSPopover()
+        popover.animates = false
+        popover.contentViewController = AppDelegate.panelContent(PanelWithRows(rows: rows))
+        defer { popover.close() }
+        let screen = try XCTUnwrap(NSScreen.main).frame
+        // A new icon starts at the left. A panel opened from there would only slide along with it.
+        for _ in 0..<100 where !popover.isShown {
+            if let icon = button.window?.frame, icon.midX > screen.midX { AppDelegate.show(popover, from: button) }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let panel = try XCTUnwrap(popover.contentViewController?.view.window)
+        try await Task.sleep(nanoseconds: 500_000_000)
+
+        let height = panel.frame.height
+        XCTAssertGreaterThanOrEqual(panel.frame.width, 700)
+        for extra in [60, 0] as [CGFloat] {
+            XCTAssertGreaterThanOrEqual(panel.frame.minX, screen.minX)
+            XCTAssertLessThanOrEqual(panel.frame.maxX, screen.maxX)
+            rows.extra = extra
+            try await Task.sleep(nanoseconds: 500_000_000)
+            XCTAssertEqual(panel.frame.height, height + extra, accuracy: 1)
+        }
+    }
+
+    @MainActor
+    func testAboutOpensInTheMiddleOfTheScreen() throws {
+        let window = try XCTUnwrap(AboutWindowController().window)
+        window.layoutIfNeeded()
+        let screen = try XCTUnwrap(window.screen ?? NSScreen.main)
+        XCTAssertEqual(window.frame.width, 520, accuracy: 1)
+        XCTAssertEqual(window.frame.midX, screen.visibleFrame.midX, accuracy: 1)
+    }
+
     @MainActor
     func testTestHostDoesNotStartTheApp() {
         // A live AppDelegate would arm real nudges from the developer's own defaults.
