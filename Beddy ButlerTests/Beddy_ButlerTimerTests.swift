@@ -310,6 +310,86 @@ final class BeddyButlerTimerTests: XCTestCase {
         )
     }
 
+    func testAWeekdayNamesTheNightEvenWhenItBeginsAfterMidnight() throws {
+        let calendar = calendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let friday = date(2026, 7, 24, 0, calendar: calendar)
+        // Friday only, in minutes after midnight, and the day of July that the window begins on.
+        for (start, bed, day) in [
+            (1_320, 1_380, 24), (1_320, 60, 24), (0, 90, 25), (30, 120, 25), (359, 420, 25),
+            // A sleep that begins in the morning or lasts into the evening is its own day's.
+            (360, 480, 24), (300, 1_140, 24),
+        ] {
+            let schedule = WeeklyBedtimeSchedule(
+                startSeconds: start * 60, bedSeconds: bed * 60, activeWeekdays: [6],
+                alternateScheduleEnabled: false, alternateWeekdays: [], alternateStartSeconds: 0,
+                alternateBedSeconds: 0)
+            var moment = date(2026, 7, 23, 12, calendar: calendar)
+            for week in 0...1 {
+                let window = try XCTUnwrap(calculator.window(containingOrAfter: moment, schedule: schedule))
+                XCTAssertEqual(window.start, date(2026, 7, day + 7 * week, 0, start, calendar: calendar))
+                XCTAssertEqual(window.anchorDay, calendar.date(byAdding: .day, value: 7 * week, to: friday))
+                XCTAssertEqual(calculator.window(containingOrAfter: window.start, schedule: schedule), window)
+                moment = window.end
+            }
+        }
+    }
+
+    func testLateWeekendNightsRunIntoSundayMorningAndLeaveSundayNightAlone() throws {
+        let calendar = calendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let schedule = WeeklyBedtimeSchedule(
+            startSeconds: 22 * 3_600, bedSeconds: 23 * 3_600, activeWeekdays: Set(1...7),
+            alternateScheduleEnabled: true, alternateWeekdays: [6, 7], alternateStartSeconds: 30 * 60,
+            alternateBedSeconds: 2 * 3_600)
+        var moment = date(2026, 7, 23, 12, calendar: calendar)
+        for (day, hour, minute) in [(23, 22, 0), (25, 0, 30), (26, 0, 30), (26, 22, 0), (27, 22, 0)] {
+            let start = date(2026, 7, day, hour, minute, calendar: calendar)
+            let window = try XCTUnwrap(calculator.window(containingOrAfter: moment, schedule: schedule))
+            XCTAssertEqual(window.start, start)
+            let nudge = try XCTUnwrap(calculator.nextNudge(after: moment, interval: 300, schedule: schedule))
+            XCTAssertEqual(nudge.fireDate, start.addingTimeInterval(300))
+            moment = window.end
+        }
+    }
+
+    func testARotationCountsNightsWhenTheyBeginAfterMidnight() throws {
+        let calendar = calendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        // Two nights on and two off, from Monday 20 July.
+        let schedule = WeeklyBedtimeSchedule(
+            startSeconds: 30 * 60, bedSeconds: 2 * 3_600, activeWeekdays: Set(1...7),
+            alternateScheduleEnabled: true, alternateWeekdays: [], alternateStartSeconds: 0,
+            alternateBedSeconds: 0, alternatePattern: .rotatingCycle,
+            rotationAnchorDate: date(2026, 7, 20, 0, calendar: calendar), rotationPrimaryDays: 2,
+            rotationAlternateDays: 2)
+        var moment = date(2026, 7, 20, 12, calendar: calendar)
+        for day in [21, 22, 25, 26, 29] {
+            let window = try XCTUnwrap(calculator.window(containingOrAfter: moment, schedule: schedule))
+            XCTAssertEqual(window.start, date(2026, 7, day, 0, 30, calendar: calendar))
+            moment = window.end
+        }
+    }
+
+    func testASleepBelongsToTheSameNightWhenTheClocksChange() {
+        let calendar = calendar()
+        // In minutes after midnight. Noon and 18:00 are times on the clock, not hours since midnight.
+        for (start, bed, isNightBefore) in [
+            (690, 780, true), (690, 1_080, true), (690, 1_110, false), (720, 780, false), (750, 780, false),
+        ] {
+            for (month, day) in [(3, 29), (7, 21), (10, 25)] {
+                let own = date(2026, month, day, 0, calendar: calendar)
+                let window = BedtimeWindow(
+                    anchorDay: own, start: date(2026, month, day, start / 60, start % 60, calendar: calendar),
+                    end: date(2026, month, day, bed / 60, bed % 60, calendar: calendar))
+                XCTAssertEqual(
+                    window.evening(calendar: calendar),
+                    isNightBefore ? date(2026, month, day - 1, 0, calendar: calendar) : own,
+                    "\(start)-\(bed) on \(day)/\(month)")
+            }
+        }
+    }
+
     func testSparseRotationFindsNextMatchingWeekdayOrStopsIfNoneCanMatch() throws {
         let calendar = calendar()
         let monday = date(2026, 7, 20, 0, calendar: calendar)
@@ -3232,9 +3312,11 @@ final class BeddyButlerTimerTests: XCTestCase {
         clock.now = date(2026, 12, 14, 20, calendar: cal)
         XCTAssertFalse(scheduler.pausesTonight)
 
-        // Tuesday's small hours are still tonight.
+        // The small hours of Tuesday are Monday's night, so they are off with it.
         settings.updateStartSeconds(30 * 60)
         settings.updateBedSeconds(2 * 3_600)
+        XCTAssertFalse(scheduler.pausesTonight)
+        settings.updateActiveWeekday(2, isActive: true)
         XCTAssertTrue(scheduler.pausesTonight)
     }
 
@@ -3243,8 +3325,6 @@ final class BeddyButlerTimerTests: XCTestCase {
         let cal = Calendar.autoupdatingCurrent
         let gb = Locale(identifier: "en_GB")
         let (settings, _) = try activatedSettings("AfterMidnightPreview")
-        settings.updateStartSeconds(30 * 60)
-        settings.updateBedSeconds(2 * 3_600)
         func preview(at now: Date) -> (isTonight: Bool, rows: [ScheduleDayPreview]) {
             let first = PreferencesView.firstPreviewRow(at: now, schedule: settings.weeklySchedule)
             let rows = (0..<7).map {
@@ -3257,37 +3337,45 @@ final class BeddyButlerTimerTests: XCTestCase {
         func december(_ day: Int) -> String {
             LocalizedScheduleText.shortDay(date(2026, 12, day, 0, 30, calendar: cal), locale: gb)
         }
-
-        // On Monday evening this morning's window is over, and tonight's carries Tuesday's date.
         let evening = date(2026, 12, 14, 20, calendar: cal)
         var week = preview(at: evening)
-        XCTAssertTrue(week.isTonight)
-        XCTAssertEqual(week.rows.map(\.dayLabel), (15...21).map(december))
-        week = preview(at: date(2026, 12, 15, 1, calendar: cal))
-        XCTAssertTrue(week.isTonight)
-        XCTAssertEqual(week.rows.first?.dayLabel, december(15))
 
-        // Moved to the evening, tonight's window takes Tuesday's row with it.
-        settings.enableTonightOverride(on: evening)
-        settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening)
-        settings.updateTonightOverrideBedSeconds(23 * 3_600, at: evening)
-        week = preview(at: evening)
-        XCTAssertEqual(week.rows.first?.selection, .oneNightOverride)
-        XCTAssertEqual(week.rows.first?.compactRangeText, "22:00 → 23:00")
-        XCTAssertEqual(week.rows.map(\.dayLabel), ([14] + (16...21)).map(december))
-        week = preview(at: date(2026, 12, 15, 0, 45, calendar: cal))
-        XCTAssertEqual(week.rows.map(\.dayLabel), (16...22).map(december))
-        settings.clearTonightOverride()
+        // Small hours belong to Monday, a sleep in the morning to Tuesday. Both are Monday night's.
+        for (start, bed, prefix, weekday, day) in [(30, 120, "Early ", 2, 14), (480, 600, "", 3, 15)] {
+            settings.updateStartSeconds(start * 60)
+            settings.updateBedSeconds(bed * 60)
+            func labels(_ days: ClosedRange<Int>) -> [String] { days.map { prefix + december($0) } }
 
-        // A night off is still tonight's row.
-        settings.updateActiveWeekday(3, isActive: false)
-        week = preview(at: evening)
-        XCTAssertTrue(week.isTonight)
-        XCTAssertEqual(week.rows.first?.dayLabel, december(15))
-        XCTAssertEqual(week.rows.first?.compactRangeText, "No reminders")
+            // On Monday evening this morning's window is over, and tonight's carries Tuesday's date.
+            week = preview(at: evening)
+            XCTAssertTrue(week.isTonight)
+            XCTAssertEqual(week.rows.map(\.dayLabel), labels(15...21))
+            week = preview(at: date(2026, 12, 15, 0, start + 30, calendar: cal))
+            XCTAssertTrue(week.isTonight)
+            XCTAssertEqual(week.rows.first?.dayLabel, labels(15...15)[0])
+
+            // Moved to the evening, tonight's window takes that row with it.
+            settings.enableTonightOverride(on: evening)
+            settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening)
+            settings.updateTonightOverrideBedSeconds(23 * 3_600, at: evening)
+            week = preview(at: evening)
+            XCTAssertEqual(week.rows.first?.selection, .oneNightOverride)
+            XCTAssertEqual(week.rows.first?.compactRangeText, "22:00 → 23:00")
+            XCTAssertEqual(week.rows.map(\.dayLabel), [december(14)] + labels(16...21))
+            week = preview(at: date(2026, 12, 15, 0, 45, calendar: cal))
+            XCTAssertEqual(week.rows.map(\.dayLabel), labels(16...22))
+            settings.clearTonightOverride()
+
+            // A night off is still tonight's row.
+            settings.updateActiveWeekday(weekday, isActive: false)
+            week = preview(at: evening)
+            XCTAssertTrue(week.isTonight)
+            XCTAssertEqual(week.rows.first?.dayLabel, december(day))
+            XCTAssertEqual(week.rows.first?.compactRangeText, "No reminders")
+            settings.updateActiveWeekday(weekday, isActive: true)
+        }
 
         // When the next window is tomorrow evening, no row claims to be tonight's.
-        settings.updateActiveWeekday(3, isActive: true)
         settings.updateAlternateScheduleEnabled(true)
         settings.updateAlternateScheduleWeekday(3, isSelected: true)
         settings.updateAlternateStartSeconds(22 * 3_600)
@@ -3302,26 +3390,28 @@ final class BeddyButlerTimerTests: XCTestCase {
         let cal = Calendar.autoupdatingCurrent
         let gb = Locale(identifier: "en_GB")
         let (settings, _) = try activatedSettings("ReplacedMorningPreview")
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(2 * 3_600)
         settings.updateAlternateScheduleEnabled(true)
         for weekday in 1...7 {
             settings.updateAlternateScheduleWeekday(weekday, isSelected: weekday == 3)
         }
-        settings.updateAlternateStartSeconds(30 * 60)
-        settings.updateAlternateBedSeconds(2 * 3_600)
+        settings.updateAlternateStartSeconds(6 * 3_600 + 30 * 60)
+        settings.updateAlternateBedSeconds(8 * 3_600)
         let evening = date(2026, 12, 14, 20, calendar: cal)
         settings.enableTonightOverride(on: evening)
-        settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening)
+        settings.updateTonightOverrideStartSeconds(23 * 3_600, at: evening)
 
-        // Monday's adjusted night is over and replaced Tuesday's small hours. Wednesday evening is next.
-        let now = date(2026, 12, 15, 0, 45, calendar: cal)
+        // Monday's adjusted night is over and replaced Tuesday morning's sleep. Wednesday evening is next.
+        let now = date(2026, 12, 15, 2, 30, calendar: cal)
         let first = PreferencesView.firstPreviewRow(at: now, schedule: settings.weeklySchedule)
         XCTAssertFalse(first.isTonight)
         let row = PreferencesView.scheduleDayPreview(
             offset: first.offset, referenceDate: now, schedule: settings.weeklySchedule,
             primaryName: "Regular", alternateName: "Alternate", locale: gb)
         XCTAssertEqual(
-            row.dayLabel, LocalizedScheduleText.shortDay(date(2026, 12, 16, 21, calendar: cal), locale: gb))
-        XCTAssertEqual(row.compactRangeText, "21:00 → 23:00")
+            row.dayLabel, LocalizedScheduleText.shortDay(date(2026, 12, 16, 22, calendar: cal), locale: gb))
+        XCTAssertEqual(row.compactRangeText, "22:00 → 02:00 +1d")
     }
 
     @MainActor

@@ -16,7 +16,7 @@ The current edition preserves the original artwork and all 91 source recordings 
 - A guided first launch that explains the menu bar home and lets users configure the real app in place.
 - An above-the-fold Tonight card showing the next nudge, personality, pause state, and recent activity.
 - Calendar-based scheduling in the Mac's current time zone.
-- Named primary and secondary schedules, with either selected weekdays or a rotating cycle for observances, shift patterns, weekends, and other routines.
+- Named primary and secondary schedules, with either selected weekdays or a rotating cycle for observances, shift patterns, weekends, and other routines. A weekday names the night, so Friday at 00:30 comes early on Saturday.
 - A one-night adjustment that temporarily replaces the regular window, including on a normally inactive night.
 - Automatic recalculation after time-zone changes, daylight-saving changes, system clock changes, sleep, and wake.
 - Randomised reminder timing from the chosen base frequency up to 70 percent later.

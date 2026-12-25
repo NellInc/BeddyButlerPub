@@ -477,12 +477,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         // The popover is built once; refresh clock-dependent state such as an ended pause.
         scheduler.refreshTimeDependentState()
         statusPopover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        statusPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        Self.show(statusPopover, from: button)
         guard statusPopover.isShown else {
             showStatusMenu(relativeTo: button)
             return
         }
         positionStatusPopoverClearOfScreenObstructions()
+    }
+
+    /// Opens a panel with the keyboard, so that Esc closes it and Command + comma opens Preferences.
+    /// The app in front stays active.
+    static func show(_ popover: NSPopover, from button: NSView) {
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
 
     #if DEBUG

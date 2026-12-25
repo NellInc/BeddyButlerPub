@@ -915,18 +915,18 @@ struct PreferencesView: View {
             return (0, true)
         }
         let calculator = ScheduleCalculator(calendar: calendar)
-        let tonightBeginsAfterMidnight = schedule.regularWindowBeginsAfterMidnight(on: tomorrow, calendar: calendar)
+        let tonightIsTomorrowMorning = schedule.regularWindowIsMorningSleep(on: tomorrow, calendar: calendar)
         let tomorrowIsTonight =
-            tonightBeginsAfterMidnight || calculator.window(on: tomorrow, schedule: schedule) == nil
+            tonightIsTomorrowMorning || calculator.window(on: tomorrow, schedule: schedule) == nil
         if schedule.dayReplacedByAdjustment(calendar: calendar) == today {
             // The adjusted night is over and took this morning's window with it, so tomorrow comes first.
             return (0, tomorrowIsTonight)
         }
         guard let window = calculator.window(on: today, schedule: schedule) else {
-            return (tonightBeginsAfterMidnight ? 1 : 0, true)
+            return (tonightIsTomorrowMorning ? 1 : 0, true)
         }
         guard window.end <= referenceDate,
-            schedule.regularWindowBeginsAfterMidnight(on: today, calendar: calendar)
+            schedule.regularWindowIsMorningSleep(on: today, calendar: calendar)
         else {
             return (0, true)
         }

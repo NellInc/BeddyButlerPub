@@ -48,6 +48,9 @@ REQUIRED_STEPS = (
     "node Tools/limb-rig-workbench/test.cjs insistent",
     "node Tools/limb-rig-workbench/test.cjs zombie",
     "python3 Tools/test_store_screenshots.py",
+    # Tests that need these are skipped without them.
+    "Pillow==",
+    "TEST_RUNNER_BEDDY_KEYBOARD_PROOF",
 )
 
 

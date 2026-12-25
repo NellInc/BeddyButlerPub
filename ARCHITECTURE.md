@@ -42,6 +42,10 @@ flowchart TD
 | `LoginItems.swift` | `SMAppService` wrapper and state reporting | Stable |
 | `Tools/*` | Reproducible validation, screenshots, release, App Store release | Keep deterministic and local by default |
 
+## Nights
+
+A weekday, a day in a rotation and a one-night adjustment all name a night. Usual times that begin before 06:00 and end by 18:00 begin on the calendar day after their night, so Friday at 00:30 is early on Saturday. Any other window begins on the day itself. Before 2.0.9 a weekday was the day that a window began on. `AppSettings` moves a saved schedule over once, keeping its reminders at the same times, and records the move as `weekdaysNameNights`. Two schedules that would then meet on one night keep their weekdays instead.
+
 ## Refactor rules
 
 1. Do not change product behavior while splitting files.

@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import SwiftUI
 import XCTest
 
 @testable import Beddy_Butler
@@ -142,6 +143,40 @@ final class BeddyButlerLoginTests: XCTestCase {
         XCTAssertFalse(AppDelegate.isMenuRequest(type: .leftMouseUp, modifierFlags: []))
         XCTAssertFalse(AppDelegate.isMenuRequest(type: .leftMouseUp, modifierFlags: [.option]))
         XCTAssertFalse(AppDelegate.isMenuRequest(type: nil, modifierFlags: []))
+    }
+
+    /// An app that lives in the menu bar is not active, so its panel has to ask for the keyboard.
+    @MainActor
+    func testThePanelHasTheKeyboardAndEscapeClosesIt() async throws {
+        guard ProcessInfo.processInfo.environment["BEDDY_KEYBOARD_PROOF"] == "1" else {
+            throw XCTSkip("Takes the keyboard, so it runs in CI, where nobody is typing")
+        }
+        func wait(until condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(nanoseconds: 50_000_000) }
+        }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let button = try XCTUnwrap(item.button)
+        try await wait { button.window?.isVisible == true }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = false
+        popover.contentViewController = NSHostingController(rootView: Button("Good night") {}.padding(40))
+        defer { popover.close() }
+
+        AppDelegate.show(popover, from: button)
+        let panel = try XCTUnwrap(popover.contentViewController?.view.window)
+        try await wait { panel.isKeyWindow }
+        XCTAssertTrue(panel.isKeyWindow)
+
+        let escape = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, characters: "\u{1B}",
+                charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        NSApp.postEvent(escape, atStart: false)
+        try await wait { !popover.isShown }
+        XCTAssertFalse(popover.isShown)
     }
 
     @MainActor
