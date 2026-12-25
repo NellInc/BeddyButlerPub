@@ -22,7 +22,7 @@ jobs:
       - name: Install audio validation tools
         run: brew install ffmpeg
       - name: Install image validation tools
-        run: python3 -m pip install --break-system-packages --only-binary :all: Pillow==13.0.0
+        run: python3 -m pip install --break-system-packages --only-binary Pillow Pillow==13.0.0
       - name: Validate project and plists
         run: |
           set -euo pipefail

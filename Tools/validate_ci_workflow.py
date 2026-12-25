@@ -62,6 +62,15 @@ def unpinned_actions(source: str) -> list[str]:
     ]
 
 
+def unreadable_values(source: str) -> list[int]:
+    """Lines whose unquoted value has a colon and a space, for which GitHub rejects the whole file."""
+    return [
+        number
+        for number, line in enumerate(source.splitlines(), 1)
+        if re.match(r"\s*(?:- )?[\w-]+: +[^\s\"'|>\[{#].*?: ", line.split(" #")[0])
+    ]
+
+
 def validate(workflow: str, *, version: str, build: str) -> list[str]:
     errors: list[str] = []
     blocks = multiline_run_blocks(workflow)
@@ -79,6 +88,8 @@ def validate(workflow: str, *, version: str, build: str) -> list[str]:
             errors.append(f"CI is missing {step!r}")
     for reference in unpinned_actions(workflow):
         errors.append(f"CI action {reference} is not pinned to a full commit SHA")
+    for line_number in unreadable_values(workflow):
+        errors.append(f"CI value at line {line_number} needs quotes: it has a colon and a space")
 
     expected_version = f"--version {version}"
     expected_build = f"--build {build}"
@@ -110,6 +121,8 @@ def main() -> int:
     pages = PAGES_WORKFLOW.read_text(encoding="utf-8")
     for reference in unpinned_actions(pages):
         errors.append(f"Pages action {reference} is not pinned to a full commit SHA")
+    for line_number in unreadable_values(pages):
+        errors.append(f"Pages value at line {line_number} needs quotes: it has a colon and a space")
     for line_number, body in multiline_run_blocks(pages):
         first_command = next((line.strip() for line in body if line.strip()), "")
         if first_command != "set -euo pipefail":
@@ -134,6 +147,10 @@ def main() -> int:
     mutation = re.sub(r"(uses: actions/checkout)@[0-9a-f]{40}", r"\1@v7", workflow, count=1)
     if mutation == workflow or not validate(mutation, version=version, build=build):
         errors.append("CI action-pinning negative control did not fail")
+
+    mutation = workflow.replace("run: brew install ffmpeg", "run: brew install :all: ffmpeg", 1)
+    if mutation == workflow or not validate(mutation, version=version, build=build):
+        errors.append("CI unreadable-value negative control did not fail")
 
     if errors:
         print("\n".join(f"ERROR: {error}" for error in errors), file=sys.stderr)
