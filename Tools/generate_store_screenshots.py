@@ -14,23 +14,30 @@ OUT = ROOT / "AppStore" / "Screenshots"
 
 W, H = 2880, 1800
 FONT_PATHS = [
-    Path("/System/Library/Fonts/Supplemental/Avenir Next.ttc"),
     Path("/System/Library/Fonts/SFNS.ttf"),
     Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
 ]
 FONT = next(path for path in FONT_PATHS if path.exists())
 APP_ICON = ROOT / "Artwork Sources/Rendered/beddy-butler-painted-icon.png"
 MARGIN = 180
-# Preferences windows sit right-aligned at MARGIN, clear of the 1260 px text column.
+# The Butlers' shoes rest on this line in every picture.
+FLOOR = 1640
+# Preferences windows sit right-aligned at MARGIN, clear of the copy column.
 PREFERENCES_WIDTH = 1300
+COPY_WIDTH = 1080
+HEADLINE_SIZE = 128
 PREFERENCES_HEIGHT = 1615
 # Native captures are @2x, so 24 px is the 12 pt window and popover corner.
 CAPTURE_CORNER_RADIUS = 24
+CARD_CORNER_RADIUS = 48
+INSET_HEIGHT = 760
 # Preferences cards are separated by 16 pt (32 px) of plain window background.
 # A row counts as background when no pixel steps more than QUIET_EDGE in
 # luminance over four pixels, and a gap must be MIN_CARD_GAP rows tall.
 QUIET_EDGE = 6
 MIN_CARD_GAP = 24
+# Plain rows added beyond the outer cards of a cropped window, so they sit clear of its edge.
+CROP_MARGIN = 26
 # Band indices in a full-height Preferences capture: 0 is the header.
 TONIGHT_CARD = 1
 BEDTIME_CARD = 2
@@ -106,11 +113,15 @@ for source in (
 args.output_dir.mkdir(parents=True, exist_ok=True)
 
 
-def font(size: int, index: int = 0) -> ImageFont.FreeTypeFont:
+def font(size: int, weight: int = 400) -> ImageFont.FreeTypeFont:
+    """The system font at a weight; a face without variations keeps its own."""
+    face = ImageFont.truetype(str(FONT), size)
     try:
-        return ImageFont.truetype(str(FONT), size, index=index)
+        # Width, optical size, grade, weight.
+        face.set_variation_by_axes([100, min(max(size, 17), 96), 400, weight])
     except OSError:
-        return ImageFont.truetype(str(FONT), size)
+        pass
+    return face
 
 
 def background(
@@ -157,15 +168,15 @@ def background(
     draw = ImageDraw.Draw(layer)
     stars = [
         (560, 150, 4),
-        (440, 320, 2),
+        (1190, 70, 2),
         (910, 130, 3),
         (1290, 260, 2),
-        (1710, 100, 3),
+        (1710, 60, 3),
         (2640, 250, 3),
         (2430, 650, 2),
         (410, 1450, 3),
         (1240, 1650, 2),
-        (2260, 1510, 2),
+        (2260, 1740, 2),
         (2760, 1190, 3),
     ]
     for x, y, radius in stars:
@@ -190,43 +201,34 @@ def wrap_lines(
     text_font: ImageFont.FreeTypeFont,
     max_width: int,
 ) -> list[str]:
+    """Wrap to a width, keeping the line breaks already in the text."""
     lines: list[str] = []
-    line = ""
-    for word in value.split():
-        candidate = f"{line} {word}".strip()
-        if not line or draw.textlength(candidate, font=text_font) <= max_width:
-            line = candidate
-        else:
+    for part in value.split("\n"):
+        line = ""
+        for word in part.split():
+            candidate = f"{line} {word}".strip()
+            if not line or draw.textlength(candidate, font=text_font) <= max_width:
+                line = candidate
+            else:
+                lines.append(line)
+                line = word
+        if line:
             lines.append(line)
-            line = word
-    if line:
-        lines.append(line)
     return lines
 
 
-def add_text(
-    canvas: Image.Image,
-    kicker: str,
-    headline: str,
-    body: str,
-    *,
-    y: int = 260,
-    headline_size: int = 108,
-    max_width: int = 1080,
-) -> int:
+def add_text(canvas: Image.Image, headline: str, body: str, *, y: int = 220) -> None:
     draw = ImageDraw.Draw(canvas)
-    draw.text((180, y), kicker.upper(), font=font(30), fill=(147, 211, 255))
-    y += 88
-    headline_font = font(headline_size)
-    for value in wrap_lines(draw, headline, headline_font, max_width):
-        draw.text((170, y), value, font=headline_font, fill=(248, 251, 255))
-        y += headline_size + 22
-    y += 24
-    body_font = font(41)
-    for value in wrap_lines(draw, body, body_font, max_width - 90):
-        draw.text((180, y), value, font=body_font, fill=(186, 202, 222))
-        y += 62
-    return y
+    headline_font = font(HEADLINE_SIZE, 700)
+    for value in wrap_lines(draw, headline, headline_font, COPY_WIDTH):
+        # Large letters carry side bearing, so nudge them onto the body text's edge.
+        draw.text((MARGIN - 8, y), value, font=headline_font, fill=(248, 251, 255))
+        y += round(HEADLINE_SIZE * 1.12)
+    y += 34
+    body_font = font(48)
+    for value in wrap_lines(draw, body, body_font, COPY_WIDTH - 60):
+        draw.text((MARGIN, y), value, font=body_font, fill=(196, 210, 229))
+        y += 70
 
 
 def rounded_mask(size: tuple[int, int], radius: float) -> Image.Image:
@@ -315,7 +317,7 @@ def frame_preferences(
     max_width: int,
     label: str,
 ) -> Image.Image:
-    """Crop a tall Preferences capture so it starts and ends between cards."""
+    """Crop a tall Preferences capture between cards, with an even plain margin."""
     bands = card_bands(image)
     print(f"{label}: card bands {bands}")
     if first_card >= len(bands):
@@ -323,19 +325,28 @@ def frame_preferences(
             f"{label}: capture has {len(bands)} card bands; card {first_card} is missing"
         )
     top = 0 if first_card == 0 else bands[first_card][0]
-    limit = top + max_height * image.width / max_width
+    above = 0 if first_card == 0 else CROP_MARGIN
+    limit = top + max_height * image.width / max_width - above - CROP_MARGIN
     bottom = max(
         (band_bottom for _, band_bottom in bands[first_card:] if band_bottom <= limit),
         default=None,
     )
+    below = CROP_MARGIN if bottom and bottom < image.height else 0
     if bottom is None:
         print(f"warning: {label}: no card gap fits; cutting at the height limit")
         bottom = round(limit)
-    return image.crop((0, top, image.width, min(bottom, image.height)))
+    crop = image.crop((0, top, image.width, min(bottom, image.height)))
+    framed = Image.new(crop.mode, (crop.width, above + crop.height + below))
+    first_row = crop.crop((0, 0, crop.width, 1))
+    last_row = crop.crop((0, crop.height - 1, crop.width, crop.height))
+    framed.paste(first_row.resize((crop.width, max(1, above))), (0, 0))
+    framed.paste(last_row.resize((crop.width, max(1, below))), (0, framed.height - max(1, below)))
+    framed.paste(crop, (0, above))
+    return framed
 
 
 def card_inset(image: Image.Image, card: int, label: str) -> Image.Image:
-    """Crop one card with half a gap of window background around it."""
+    """Crop one card just inside its border, as far across as its controls reach."""
     bands = card_bands(image)
     if card >= len(bands):
         raise SystemExit(f"{label}: capture has no card band {card}")
@@ -344,10 +355,16 @@ def card_inset(image: Image.Image, card: int, label: str) -> Image.Image:
     columns = quiet_runs(band.transpose(Image.Transpose.TRANSPOSE), 1)
     left = next((end for start, end in columns if start == 0), 0)
     right = next((start for start, end in columns if end == band.width), band.width)
-    padding = 16  # half the 32 px card gap
-    return band.crop(
-        (max(0, left - padding), 0, min(band.width, right + padding), band.height)
+    half_gap, border = 16, 4  # the band runs from mid-gap to mid-gap
+    inside = band.crop(
+        (left + border, half_gap + border, right - border, band.height - half_gap - border)
     )
+    # The controls sit on the leading side, so an inset of those alone can be shown larger.
+    padding = 32
+    core = inside.crop((padding, padding, inside.width - padding, inside.height - padding))
+    plain = quiet_runs(core.transpose(Image.Transpose.TRANSPOSE), 1)
+    reach = next((start for start, end in plain if end == core.width), core.width)
+    return inside.crop((0, 0, min(inside.width, reach + 2 * padding), inside.height))
 
 
 def composite_drop_shadow(
@@ -428,23 +445,49 @@ def add_window(
     if y is None:
         y = (H - source.height) // 2
     composite_drop_shadow(canvas, source, x, y, offset_y=28, blur_radius=48, opacity=0.30)
+    edge = 2
+    ring = Image.new("RGBA", (source.width + 2 * edge, source.height + 2 * edge), (150, 180, 225, 0))
+    ring.putalpha(
+        rounded_mask(ring.size, corner_radius * scale + edge).point(lambda alpha: alpha * 92 // 255)
+    )
+    canvas.alpha_composite(ring, (x - edge, y - edge))
     canvas.alpha_composite(source, (x, y))
     return source.size
 
 
-def add_character(
-    canvas: Image.Image,
-    name: str,
-    x: int,
-    y: int,
-    size: tuple[int, int],
-) -> None:
+def add_character(canvas: Image.Image, name: str, centre: int, height: int) -> None:
+    """Stand a Butler on the floor line, sized and centred by his painted outline."""
     character = Image.open(ROOT / f"Artwork Sources/Rendered/{name}-paint-registered.png").convert("RGBA")
-    character.thumbnail(size, Image.Resampling.LANCZOS)
-    composite_drop_shadow(
-        canvas, character, x, y, offset_x=16, offset_y=24, blur_radius=24, opacity=0.24
+    character = character.crop(
+        character.getchannel("A").point(lambda alpha: 255 if alpha > 24 else 0).getbbox()
     )
+    width = round(character.width * height / character.height)
+    character = character.resize((width, height), Image.Resampling.LANCZOS)
+    x, y = centre - width // 2, FLOOR - height
+    shadow = Image.new("RGBA", (width + 160, 120), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).ellipse((80, 44, width + 80, 76), fill=(0, 4, 14, 190))
+    canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)), (x - 80, FLOOR - 66))
     canvas.alpha_composite(character, (x, y))
+
+
+def smooth_box(
+    canvas: Image.Image,
+    box: tuple[int, int, int, int],
+    radius: int,
+    fill: tuple[int, int, int, int],
+    outline: tuple[int, int, int, int] | None = None,
+) -> None:
+    """Draw a rounded box (x, y, width, height) at four times the size, so its curves shrink smooth."""
+    x, y, width, height = box
+    large = Image.new("RGBA", (width * 4, height * 4), (0, 0, 0, 0))
+    ImageDraw.Draw(large).rounded_rectangle(
+        (0, 0, width * 4 - 1, height * 4 - 1),
+        radius=radius * 4,
+        fill=fill,
+        outline=outline,
+        width=8,
+    )
+    canvas.alpha_composite(large.resize((width, height), Image.Resampling.LANCZOS), (x, y))
 
 
 def pill(
@@ -457,59 +500,32 @@ def pill(
     accent: tuple[int, int, int] = (95, 170, 235),
     selected: bool = False,
 ) -> None:
-    draw = ImageDraw.Draw(canvas)
     fill = (*accent, 255) if selected else (22, 39, 72, 255)
     outline = (*accent, 255) if selected else (92, 116, 151, 255)
-    draw.rounded_rectangle(
-        (x, y, x + width, y + 78),
-        radius=39,
-        fill=fill,
-        outline=outline,
-        width=2,
-    )
+    smooth_box(canvas, (x, y, width, 78), 39, fill, outline)
     dot_fill = (7, 18, 37, 230) if selected else (*accent, 235)
     label_fill = (7, 18, 37) if selected else (245, 250, 255)
-    dot = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
-    ImageDraw.Draw(dot).ellipse((1, 1, 25, 25), fill=dot_fill)
-    canvas.alpha_composite(dot, (x + 25, y + 26))
-    draw.text((x + 70, y + 18), label, font=font(29), fill=label_fill)
+    smooth_box(canvas, (x + 26, y + 27, 24, 24), 12, dot_fill)
+    ImageDraw.Draw(canvas).text((x + 70, y + 20), label, font=font(30, 600), fill=label_fill)
 
 
 def add_day_selector(canvas: Image.Image, x: int, y: int, nights: set[str]) -> None:
-    row_width = (len(WEEKDAYS) - 1) * 118 + 90
-    layer = Image.new("RGBA", (row_width, 90), (0, 0, 0, 0))
-    chips = ImageDraw.Draw(layer)
-    for index, night in enumerate(WEEKDAYS):
-        left = index * 118
-        selected = night in nights
-        fill = (68, 144, 210, 225) if selected else (255, 255, 255, 20)
-        outline = (135, 208, 255, 155) if selected else (255, 255, 255, 48)
-        chips.rounded_rectangle(
-            (left, 0, left + 88, 88),
-            radius=24,
-            fill=fill,
-            outline=outline,
-            width=2,
-        )
-    canvas.alpha_composite(layer, (x, y))
     draw = ImageDraw.Draw(canvas)
+    day_font = font(31, 600)
     for index, night in enumerate(WEEKDAYS):
         left = x + index * 118
         selected = night in nights
+        fill = (68, 144, 210, 225) if selected else (255, 255, 255, 20)
+        outline = (135, 208, 255, 155) if selected else (255, 255, 255, 48)
+        smooth_box(canvas, (left, y, 88, 88), 24, fill, outline)
         day = night[0]
-        text_width = draw.textlength(day, font=font(31))
+        text_width = draw.textlength(day, font=day_font)
         draw.text(
-            (left + (88 - text_width) / 2, y + 22),
+            (left + (88 - text_width) / 2, y + 26),
             day,
-            font=font(31),
+            font=day_font,
             fill=(239, 248, 255) if selected else (135, 153, 178),
         )
-
-
-def add_footer(canvas: Image.Image, number: str, label: str) -> None:
-    draw = ImageDraw.Draw(canvas)
-    draw.text((180, 1690), number, font=font(24), fill=(129, 176, 222))
-    draw.text((242, 1690), label.upper(), font=font(24), fill=(129, 150, 179))
 
 
 def save(canvas: Image.Image, name: str) -> None:
@@ -520,37 +536,27 @@ def save(canvas: Image.Image, name: str) -> None:
 
 # 01: Lead with the emotional promise and the fast menu bar experience.
 first = background((64, 147, 246), (80, 71, 183))
-add_icon(first, 180, 84, 92)
 add_text(
     first,
-    "Completely free",
-    "Made for night owls with mornings ahead.",
-    "Gentle bedtime reminders, living beautifully in your Mac's menu bar.",
-    y=245,
-    headline_size=94,
-    max_width=1160,
+    "Made for\nnight owls with\nmornings ahead.",
+    "Gentle bedtime reminders, living beautifully in your Mac’s menu bar.",
 )
-add_character(first, "shy", 1030, 1110, (390, 510))
+add_character(first, "shy", 720, 760)
 add_window(
     first, args.popover, W - MARGIN, 220, height=1320, max_width=1280, align_right=True
 )
-add_footer(first, "01", "A gentler evening")
 save(first, "01-gentler-evenings.png")
 
 # 02: Explain the product's memorable personality system.
 second = background((105, 89, 230), (47, 81, 166))
 add_text(
     second,
-    "Progressive mode",
-    "Three voices. One bedtime.",
+    "Three voices.\nOne bedtime.",
     "Begin with a polite hint. Let Beddy become more persuasive as bedtime approaches.",
-    y=230,
-    headline_size=108,
-    max_width=1090,
 )
-add_character(second, "shy", 145, 1130, (330, 455))
-add_character(second, "insistent", 465, 1090, (360, 485))
-add_character(second, "zombie", 800, 1110, (370, 500))
+add_character(second, "shy", 300, 720)
+add_character(second, "insistent", 670, 720)
+add_character(second, "zombie", 1070, 720)
 add_window(
     second,
     frame_preferences(
@@ -566,19 +572,14 @@ add_window(
     max_width=PREFERENCES_WIDTH,
     align_right=True,
 )
-add_footer(second, "02", "Personality, gently escalating")
 save(second, "02-progressive-personalities.png")
 
 # 03: Show that a real-life week can be expressed without workarounds.
 third = background((51, 165, 157), (47, 89, 165))
 add_text(
     third,
-    "Schedules for real lives",
-    "Every week is welcome.",
+    "Every week\nis welcome.",
     "Choose any nights, add an observance schedule, or follow a rotating shift cycle.",
-    y=230,
-    headline_size=108,
-    max_width=1090,
 )
 add_day_selector(third, 180, 1160, active_nights)
 pill(third, "Observance", 180, 1305, 300, accent=(231, 161, 98), selected=True)
@@ -598,19 +599,14 @@ add_window(
     max_width=PREFERENCES_WIDTH,
     align_right=True,
 )
-add_footer(third, "03", "Flexible schedules")
 save(third, "03-flexible-schedules.png")
 
 # 04: Make accessibility a first-class product benefit.
 fourth = background((64, 133, 221), (77, 114, 190))
 add_text(
     fourth,
-    "Accessible by design",
-    "Notice it your way.",
-    "Choose sound, a persistent visual badge, or both. Optional notifications can stay silent.",
-    y=240,
-    headline_size=108,
-    max_width=1100,
+    "Notice it\nyour way.",
+    "Choose sound, a persistent visual badge, or both. Optional notifications are always silent.",
 )
 pill(fourth, "Sound", 180, 1140, 260, accent=(93, 169, 235))
 pill(
@@ -632,33 +628,29 @@ add_window(
     max_width=1280,
     align_right=True,
 )
-add_footer(fourth, "04", "Sound, badge, or both")
 save(fourth, "04-accessible-nudges.png")
 
 # 05: Highlight the one-night override without losing the surrounding app context.
 fifth = background((121, 92, 213), (39, 130, 165))
 add_text(
     fifth,
-    "Flexible when plans change",
-    "One night can be different.",
+    "One night can\nbe different.",
     "Snooze, pause, or adjust tonight without disturbing the schedule you rely on.",
-    y=225,
-    headline_size=104,
-    max_width=1090,
 )
 tonight_capture = Image.open(args.preferences_tonight)
 add_window(
     fifth,
     card_inset(tonight_capture, TONIGHT_CARD, "05 tonight inset"),
-    145,
-    1050,
-    height=470,
-    max_width=1160,
+    MARGIN,
+    FLOOR - INSET_HEIGHT,
+    height=INSET_HEIGHT,
+    max_width=COPY_WIDTH,
+    corner_radius=CARD_CORNER_RADIUS,
 )
 add_window(
     fifth,
     frame_preferences(
-        tonight_capture, 0, PREFERENCES_HEIGHT, PREFERENCES_WIDTH, "05 tonight"
+        tonight_capture, TONIGHT_CARD, PREFERENCES_HEIGHT, PREFERENCES_WIDTH, "05 tonight"
     ),
     W - MARGIN,
     None,
@@ -666,29 +658,24 @@ add_window(
     max_width=PREFERENCES_WIDTH,
     align_right=True,
 )
-add_footer(fifth, "05", "Tonight, your way")
 save(fifth, "05-one-night-adjustment.png")
 
-# 06: Close with the strongest trust and price claims.
+# 06: Close with the strongest trust claims.
 sixth = background((55, 142, 199), (65, 167, 137))
 add_text(
     sixth,
-    "No account. No tracking.",
-    "Free. Private. Yours.",
+    "Private.\nYours.",
     "No ads, analytics, subscriptions, or data collection. Your schedule stays on your Mac.",
-    y=230,
-    headline_size=108,
-    max_width=1100,
 )
 add_icon(sixth, 180, 1110, 300)
 pill(sixth, "Local settings", 545, 1130, 360, accent=(92, 178, 171), selected=True)
-pill(sixth, "Zero analytics", 545, 1238, 380, accent=(92, 158, 224))
-pill(sixth, "Always free", 545, 1346, 330, accent=(135, 121, 230))
+pill(sixth, "Zero analytics", 545, 1238, 380, accent=(92, 158, 224), selected=True)
+pill(sixth, "No account", 545, 1346, 330, accent=(151, 140, 240), selected=True)
 add_window(
     sixth,
     frame_preferences(
         Image.open(args.preferences),
-        0,
+        TONIGHT_CARD,
         PREFERENCES_HEIGHT,
         PREFERENCES_WIDTH,
         "06 privacy",
@@ -699,5 +686,4 @@ add_window(
     max_width=PREFERENCES_WIDTH,
     align_right=True,
 )
-add_footer(sixth, "06", "Private by default")
 save(sixth, "06-free-and-private.png")

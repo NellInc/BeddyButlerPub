@@ -1,12 +1,18 @@
 # Privacy
 
-Beddy Butler stores its schedule, voice, volume, onboarding, and pause settings locally in macOS preferences. It does not collect analytics, create an account, contact a server, or transmit the bedtime schedule.
+Beddy Butler stores these locally in macOS preferences:
 
-The **Beddy Butler Website** command opens beddybutler.com in the default browser. **Send Feedback** opens the project's GitHub issue form. Any information subsequently shared with either site remains under the user's control and is governed by that site's privacy terms.
+- **Schedules:** names, nights, times, one-night changes, and frequency.
+- **Preferences:** voice, volume, delivery, firmness, snooze, alerts, and setup progress.
+- **Tonight:** snoozes, pauses, whether you have finished for the night, the number of pending visual nudges, and the times of the latest nudge and badge preview.
+
+It does not collect analytics, create an account, contact a server, or transmit any of this.
+
+The **Beddy Butler Website** command opens beddybutler.com in the default browser. **Send Feedback** opens the project's GitHub issue form, and **View source** in About opens its GitHub repository. The website is hosted on GitHub Pages, and GitHub logs visitors' IP addresses for security. Any information subsequently shared with either site remains under the user's control and is governed by that site's privacy terms.
 
 Voice recordings are bundled with the application and play locally. Beddy Butler does not request microphone access.
 
-Visual nudges use the local menu-bar icon and preferences window. They remain visible across relaunches until acknowledged. Users can optionally enable silent local Notification Centre alerts; Beddy Butler requests macOS notification permission only when that option is enabled. These alerts are created locally and do not contact a notification server.
+Visual nudges appear on the menu bar icon, in the Tonight panel, and in Preferences. They remain visible across relaunches until acknowledged. Users can optionally enable silent local Notification Centre alerts; Beddy Butler requests macOS notification permission only when that option is enabled. These alerts are created locally and do not contact a notification server.
 
 ## Release verification
 

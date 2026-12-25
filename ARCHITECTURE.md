@@ -36,6 +36,8 @@ flowchart TD
 | `UserDefaultKeys.swift` | Keys, settings model, schedule models, migration, clamping, persistence, derived state | Split into key definitions, persisted models, migration, and `AppSettings` facade |
 | `ButlerTimer.swift` | Calendar safe scheduling, progressive state, mute and snooze timing, nudge delivery orchestration | Keep calculator pure, isolate delivery orchestration and runtime timer ownership |
 | `ButlerRigView.swift` | SpriteKit rendering, choreography, reduced motion behavior, texture preparation | Keep as one rendering subsystem unless new character types are added |
+| `ButlerExpressionAtlas.swift`, `ButlerPortrait.fsh` | Portrait expressions, atlas validation, and shader | Keep with the rig |
+| `AboutViewController.swift` | About window and version details | Stable |
 | `AudioPlayer.swift` | Personality model, audio library, clip selection, playback | Keep simple, add transcript metadata only if needed |
 | `LoginItems.swift` | `SMAppService` wrapper and state reporting | Stable |
 | `Tools/*` | Reproducible validation, screenshots, release, App Store release | Keep deterministic and local by default |

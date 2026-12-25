@@ -35,9 +35,14 @@ if (video && overlay) {
     video.controls = true;
   };
   const showOverlay = () => {
+    // A full-screen video covers the overlay and still needs its own controls.
+    if (document.fullscreenElement === video) return;
     if ((video.paused && video.currentTime === 0) || video.ended) {
+      const videoHadFocus = document.activeElement === video;
       overlay.hidden = false;
       video.controls = false;
+      // Without its controls the video cannot keep the keyboard focus.
+      if (videoHadFocus) overlay.focus({ preventScroll: true });
     }
   };
 
@@ -72,7 +77,6 @@ if (video && overlay) {
         overlayActivatedAt = 0;
         clearClickShield();
         showOverlay();
-        if (!overlay.hidden && keyboardFocus && document.activeElement === video) overlay.focus({ preventScroll: true });
       });
     }
   });
@@ -125,6 +129,8 @@ if (video && overlay) {
     clearClickShield();
     showOverlay();
   });
+  // Leaving full screen after the film has ended brings the replay button back.
+  document.addEventListener("fullscreenchange", showOverlay);
 
   const pauseVideo = () => {
     overlayActivatedAt = 0;
@@ -141,6 +147,7 @@ if (video && overlay) {
 
   window.addEventListener("pagehide", pauseVideo);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pauseVideo();
+    // Picture in picture is for watching while another tab is open.
+    if (document.hidden && document.pictureInPictureElement !== video) pauseVideo();
   });
 }

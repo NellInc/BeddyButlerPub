@@ -1,13 +1,24 @@
-Beddy Butler is a menu bar app and intentionally has no Dock icon. After launch, click the moon icon in the menu bar to open the Tonight panel. Right click it for the full command menu.
+Beddy Butler is a menu bar app and intentionally has no Dock icon. After launch, click the moon icon in the menu bar to open the Tonight panel. Right-click it for the full command menu.
 
 No account or network connection is required. Preferences are stored locally. Notification permission is requested only when the user explicitly enables Notification Centre alerts. Open at Login is also strictly opt in.
+
+Changes in 2.0.9:
+- One-night times set or changed around midnight now apply to the right night and replace its usual window.
+- A pause or snooze stays with its night when that night’s times change.
+- The first nudge of the night still comes if the Mac wakes close to bedtime.
+- The Butler stays silent while another user is switched in on the same Mac.
+- Pausing no longer resets gradually firmer reminders.
+- Schedule names are saved as they are typed.
+- First-run set-up offers Open Beddy Butler at login, which is off unless the user turns it on.
+- Labels in the Tonight panel, Preferences, and About are simpler and easier to read.
+To try a one-night change, open One-night adjustment on the Tonight card in Preferences and turn on Use different times tonight.
 
 Suggested review path:
 1. Launch the app, review the short first-run guide, and click Start Beddy Butler.
 2. Open Preferences from the menu bar.
-3. Choose Visual or Both under Nudge delivery in the Nudge section.
+3. Choose Visual or Both for Nudge delivery in the Nudges section.
 4. Use Preview Visual Badge or Preview Sound + Badge (or Hear a Shy Sample in Sound mode) from the right-click menu.
 5. Adjust the bedtime window or apply a one-night adjustment.
 6. Enable Use a second schedule under Bedtime window to test alternate nights or a rotating cycle.
 
-The app uses App Sandbox and no network entitlement. The website and feedback commands open external URLs in the default browser.
+The app uses App Sandbox and no network entitlement. The website and feedback commands, and View source in the About window, open external URLs in the default browser.

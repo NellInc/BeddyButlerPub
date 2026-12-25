@@ -17,7 +17,8 @@ const players = ["shy", "insistent", "zombie"].map(name => {
   const id = `sample-${name}`;
   statuses.set(`${id}-status`, { textContent: "" });
   progresses.set(`${id}-progress`, { hidden: true, value: 0, max: 100 });
-  toggles.set(`${id}-toggle`, { hidden: true, textContent: "▶ Hear sample", attributes: {}, handlers: {},
+  toggles.set(`${id}-toggle`, { hidden: true, textContent: "Hear sample", attributes: {}, handlers: {},
+    focus() { document.activeElement = this; },
     setAttribute(k, v) { this.attributes[k] = v; },
     addEventListener(k, f) { this.handlers[k] = f; }
   });
@@ -36,7 +37,7 @@ const players = ["shy", "insistent", "zombie"].map(name => {
       return new Promise((resolve, reject) => {
         const entry = { reject };
         this.pending = entry;
-        queueMicrotask(() => { if (this.pending === entry) { this.pending = null; resolve(); } });
+        queueMicrotask(() => { if (this.pending === entry) { this.pending = null; this.handlers.playing?.(); resolve(); } });
       });
     }
   };
@@ -44,6 +45,7 @@ const players = ["shy", "insistent", "zombie"].map(name => {
 const docHandlers = {}, winHandlers = {};
 const document = {
   hidden: false,
+  activeElement: null,
   querySelectorAll: () => players,
   getElementById: id => statuses.get(id) || progresses.get(id) || toggles.get(id),
   querySelector: selector => retries.get(selector.match(/data-player="([^"]+)"/)[1]),
@@ -57,7 +59,7 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
 (async () => {
   assert.ok(players.every(p => p.paused && p.volume === 0.85));
   assert.ok(players.every(p => p.hidden));
-  assert.ok([...toggles.values()].every(t => !t.hidden && t.attributes["aria-pressed"] === "false"));
+  assert.ok([...toggles.values()].every(t => !t.hidden && t.attributes["data-playing"] === "false"));
   const shyToggle = toggles.get("sample-shy-toggle");
   shyToggle.handlers.click();
   assert.equal(players[0].paused, false);
@@ -65,13 +67,13 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   players[0].currentTime = 4;
   players[0].handlers.timeupdate();
   assert.equal(progresses.get("sample-shy-progress").value, 50);
-  assert.equal(shyToggle.textContent, "❚❚ Pause sample");
+  assert.equal(shyToggle.textContent, "Pause sample");
   assert.equal(shyToggle.attributes["aria-label"], "Pause sample, Shy");
-  assert.equal(shyToggle.attributes["aria-pressed"], "true");
+  assert.equal(shyToggle.attributes["data-playing"], "true");
   shyToggle.handlers.click();
   assert.equal(players[0].paused, true);
-  assert.equal(shyToggle.textContent, "▶ Hear sample");
-  assert.equal(shyToggle.attributes["aria-pressed"], "false");
+  assert.equal(shyToggle.textContent, "Hear sample");
+  assert.equal(shyToggle.attributes["data-playing"], "false");
   shyToggle.handlers.click();
   players[0].currentTime = 4.2;
   toggles.get("sample-insistent-toggle").handlers.click();
@@ -88,7 +90,7 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   assert.equal(players[1].currentTime, 0);
   assert.equal(progresses.get("sample-insistent-progress").hidden, true);
   assert.equal(progresses.get("sample-insistent-progress").value, 0);
-  assert.equal(toggles.get("sample-insistent-toggle").attributes["aria-pressed"], "false");
+  assert.equal(toggles.get("sample-insistent-toggle").attributes["data-playing"], "false");
   players[1].ended = false;
   // Switching samples and double-toggling while play() is still pending is not a failure.
   await settle();
@@ -111,8 +113,10 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   players[1].error = { code: 4 }; players[1].networkState = HTMLMediaElement.NETWORK_NO_SOURCE; players[1].handlers.error();
   assert.match(statuses.get("sample-insistent-status").textContent, /could not play/);
   assert.equal(retries.get("sample-insistent").hidden, false);
+  document.activeElement = retries.get("sample-insistent");
   retries.get("sample-insistent").handlers.click();
   assert.equal(retries.get("sample-insistent").hidden, true);
+  assert.equal(document.activeElement, toggles.get("sample-insistent-toggle"), "focus moves off the hidden retry button");
   // Clicking the primary "Hear sample" toggle after a transient failure reloads and recovers cleanly.
   players[0].pause();
   players[0].error = { code: 4 }; players[0].networkState = HTMLMediaElement.NETWORK_NO_SOURCE; players[0].handlers.error();
@@ -120,6 +124,7 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   assert.equal(retries.get("sample-shy").hidden, false);
   const priorShyLoads = players[0].loadCalls;
   shyToggle.handlers.click();
+  assert.equal(statuses.get("sample-shy-status").textContent, "Loading sample…");
   await settle();
   assert.equal(players[0].loadCalls, priorShyLoads + 1, "primary toggle must call load() after sample.error");
   assert.equal(players[0].error, null);
@@ -146,8 +151,8 @@ const quiet = id => statuses.get(`${id}-status`).textContent === "" && retries.g
   toggles.get("sample-zombie-toggle").handlers.click();
   await settle();
   assert.equal(players[2].paused, true);
-  assert.equal(toggles.get("sample-zombie-toggle").attributes["aria-pressed"], "false");
-  assert.equal(toggles.get("sample-zombie-toggle").textContent, "▶ Hear sample");
+  assert.equal(toggles.get("sample-zombie-toggle").attributes["data-playing"], "false");
+  assert.equal(toggles.get("sample-zombie-toggle").textContent, "Hear sample");
   assert.match(statuses.get("sample-zombie-status").textContent, /could not play/);
   assert.equal(retries.get("sample-zombie").hidden, false);
   console.log("Audio controller passed: custom button wiring and labels, no autoplay, exclusive playback, errors, retry/rejection, no false error on pause/switch while loading, hidden-tab and page-exit pause.");

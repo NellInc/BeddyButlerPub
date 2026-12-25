@@ -4,9 +4,9 @@ The recommended path protects Beddy Butler's small, calm utility character. Each
 
 ## Recommendation
 
-Ship the verified 2.0.3 candidate first. Then prioritize localization readiness, authoritative audio transcripts, person-led notification permission transition checks, and one configurable snooze duration. These changes improve inclusion and daily usefulness while preserving the product's privacy and simplicity.
+Prioritize localization readiness, authoritative audio transcripts, and person-led notification permission transition checks. These changes improve inclusion and daily usefulness while preserving the product's privacy and simplicity.
 
-## Stage 0, finish and learn from 2.0.3
+## Stage 0, finish and learn from each release
 
 ### Entry
 
@@ -43,11 +43,9 @@ Every user-visible string has a stable localization key, pseudolocalized screens
 
 ### Candidate work
 
-1. Offer a small set of snooze choices, with one remembered default and clear bedtime-boundary behavior.
-2. Add Skip Tonight as a reversible one-night action with an exact resume statement.
-3. Add Wind Down Now as a manual, unscheduled preview that never mutates the recurring schedule.
-4. Add a simple notification authorization status row and a direct route to macOS Settings.
-5. Offer a non-GitHub support route only after its operator, privacy statement, retention, and response expectations are defined.
+1. Add Skip Tonight as a reversible one-night action with an exact resume statement.
+2. Add Wind Down Now as a manual, unscheduled preview that never mutates the recurring schedule.
+3. Offer a non-GitHub support route only after its operator, privacy statement, retention, and response expectations are defined.
 
 ### Success signal
 

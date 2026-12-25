@@ -180,6 +180,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
+        // An app that opens in a switched-out session is told so before it finishes launching.
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(sessionDidSwitch), name: name, object: nil)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -396,12 +401,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         menu.addItem(finishTonight)
         finishTonightItem = finishTonight
 
-        let mute = makeItem("Pause for Tonight", action: #selector(toggleMute))
+        let mute = makeItem("Pause Tonight", action: #selector(toggleMute))
         mute.toolTip = "Pause reminders for the current or next bedtime window"
         menu.addItem(mute)
         muteItem = mute
 
-        // While snoozed, the toggle above offers Pause for Tonight, so Resume needs its own item.
+        // While snoozed, the toggle above offers Pause Tonight, so Resume needs its own item.
         let resume = makeItem("Resume Nudges", action: #selector(resumeFromMenu))
         resume.toolTip = "End the current snooze and resume reminders"
         resume.isHidden = true
@@ -598,16 +603,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         snoozeItem?.isHidden = settings.isMuted()
         snoozeItem?.isEnabled = scheduler.canSnooze
         finishTonightItem?.isHidden = !(scheduler.canSnooze || scheduler.isSnoozed) || scheduler.hasFinishedTonight
-        // While snoozed, the menu still offers Pause for Tonight.
+        // While snoozed, the menu still offers Pause Tonight.
         if scheduler.hasFinishedTonight {
             muteItem?.title = "Undo Finish"
             muteItem?.toolTip = "Resume reminders and restore any waiting menu bar badge"
         } else {
             let offersResume = settings.isMuted() && !scheduler.isSnoozed
-            muteItem?.title = offersResume ? "Resume Nudges" : "Pause for Tonight"
+            muteItem?.title =
+                offersResume
+                ? "Resume Nudges" : (scheduler.pausesTonight ? "Pause Tonight" : "Pause Next Bedtime")
             muteItem?.toolTip =
                 offersResume
-                ? "Resume bedtime reminders for tonight"
+                ? "Resume bedtime reminders"
                 : "Pause reminders for the current or next bedtime window"
         }
         muteItem?.isEnabled = settings.hasActivatedSchedule && (settings.isMuted() || scheduler.canPause)
@@ -672,6 +679,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         for state: ButlerEveningState
     ) -> (menuTitle: String, iconState: MenuBarIcon.State, accessibilityLabel: String, toolTip: String) {
         switch state {
+        case .visualNudgeWaiting where !settings.hasActivatedSchedule:
+            return (
+                "Badge preview waiting",
+                .pendingVisualNudge,
+                "Beddy Butler, badge preview waiting",
+                "Beddy Butler, badge preview waiting. Open the menu to acknowledge."
+            )
         case .visualNudgeWaiting(let count, _, _, _):
             let description =
                 count == 1
@@ -732,8 +746,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         case .awaitingSetup, .noSchedule:
             return (
                 "Next nudge: none scheduled",
-                .normal,
-                "Beddy Butler",
+                .muted,
+                "Beddy Butler, no nudge scheduled",
                 "Beddy Butler, no nudge scheduled"
             )
         }
@@ -863,7 +877,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     private func pauseTonight() {
         scheduler.muteForCurrentWindow()
-        announce(scheduler.lastEvent)
+        // The pause can be for a later night, so say when it ends.
+        announce(
+            settings.mutedUntil.map { "Paused until \(LocalizedScheduleText.dayAndTime($0))." } ?? scheduler.lastEvent)
         refreshMenuState()
     }
 
@@ -932,6 +948,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     @objc private func systemWillSleep(_ notification: Notification) {
         scheduler.invalidateTimers()
+    }
+
+    @objc private func sessionDidSwitch(_ notification: Notification) {
+        guard !isHandingOff else { return }
+        scheduler.sessionIsActive = notification.name == NSWorkspace.sessionDidBecomeActiveNotification
     }
 
     @objc private func systemDidWake(_ notification: Notification) {

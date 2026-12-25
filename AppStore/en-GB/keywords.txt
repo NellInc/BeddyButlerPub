@@ -1,1 +1,1 @@
-sleep,routine,winddown,reminder,schedule,wellbeing,menubar,shiftwork,accessibility,nightowl
+bedtime,sleep,routine,wind down,reminder,schedule,menu bar,shift work,night owl,wellbeing

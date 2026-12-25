@@ -52,6 +52,11 @@ struct AboutBeddyButlerView: View {
         return copiedVersion ? "checkmark" : "xmark"
     }
 
+    private var copyResultColor: Color? {
+        guard copyAttempt != nil else { return nil }
+        return copiedVersion ? BeddyPalette.success : BeddyPalette.danger
+    }
+
     var body: some View {
         ZStack {
             BeddyBackdrop()
@@ -89,11 +94,6 @@ struct AboutBeddyButlerView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("about.title")
 
-                Text("A gracious last call for the evening.")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(BeddyPalette.blueBright)
-                    .padding(.top, 5)
-
                 Button {
                     NSPasteboard.general.clearContents()
                     copiedVersion = NSPasteboard.general.setString(
@@ -107,14 +107,17 @@ struct AboutBeddyButlerView: View {
                     HStack(spacing: 6) {
                         Image(systemName: versionSymbol)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.blue)
+                            .foregroundStyle(copyResultColor ?? BeddyPalette.blue)
                         Text(versionLabel)
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(copiedVersion ? BeddyPalette.success : BeddyPalette.muted)
+                            .foregroundStyle(copyResultColor ?? BeddyPalette.muted)
                     }
                 }
-                .buttonStyle(BeddyCapsuleButtonStyle(highlighted: copiedVersion))
+                .buttonStyle(
+                    BeddyCapsuleButtonStyle(
+                        highlighted: copyResultColor != nil, highlightColor: copyResultColor ?? BeddyPalette.success)
+                )
                 .task(id: copyAttempt) {
                     guard copyAttempt != nil else { return }
                     try? await Task.sleep(for: .seconds(1.8))
@@ -129,21 +132,12 @@ struct AboutBeddyButlerView: View {
                 .accessibilityIdentifier("about.version")
                 .padding(.top, 15)
 
-                Text(
-                    "Beddy Butler waits quietly in your menu bar, then offers a gentle, persistent, occasionally theatrical reminder that tomorrow deserves a rested you."
-                )
-                .font(.system(size: 14))
-                .foregroundStyle(BeddyPalette.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 24)
-
                 Text(ApplicationMetadata.creditLine)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(BeddyPalette.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
+                    .padding(.top, 24)
                     .accessibilityIdentifier("about.credit")
 
                 Text(ApplicationMetadata.qaCreditLine)

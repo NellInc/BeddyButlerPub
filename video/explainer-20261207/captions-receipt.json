@@ -7,9 +7,9 @@
   "asr_model": "openai/whisper-1",
   "measured_word_count": 451,
   "aligned_script_tokens": 440,
-  "cue_count": 60,
+  "cue_count": 58,
   "vtt_path": "Website/assets/beddy-butler-explainer.vtt",
-  "vtt_sha256": "9b6e303bbb77a0e40ef501ba115511a70ecaa525a06eb0c185627d3c5b4b82ef",
+  "vtt_sha256": "a3bc4c70f198ca5c44b6acba5a657872f3418bef79e7cdb77e3407cf05c99c3d",
   "chapters": [
     {
       "id": "01-opening",

@@ -163,6 +163,8 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
                 self.lastAuthorizationStatus = status
                 switch status {
                 case .authorized, .provisional, .ephemeral:
+                    // Allowed in System Settings since a request failed, so its error is out of date.
+                    if self.authorizationState != .authorized { self.lastError = nil }
                     self.authorizationState = .authorized
                 case .denied:
                     self.authorizationState = .denied
@@ -257,7 +259,12 @@ final class LocalNotificationManager: NSObject, ObservableObject, VisualNotifica
                     containing: now, schedule: settings.weeklySchedule
                 ),
                 span.contains(deliveredAt)
-            else { return }
+            else {
+                // A preview outside the bedtime window has nothing to snooze or pause, so either
+                // button puts it away.
+                if settings?.visualNudgeIsPreview == true { onAcknowledge?() }
+                return
+            }
         }
         handleNotificationAction(actionIdentifier)
     }

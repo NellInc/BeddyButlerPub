@@ -7,7 +7,7 @@ Choose Shy for a polite suggestion, Insistent for firmer encouragement, or Zombi
 YOUR EVENING, BEAUTIFULLY
 
 • Lives quietly in the macOS menu bar
-• Shows the next nudge and tonight's schedule at a glance
+• Shows the next nudge and tonight’s schedule at a glance
 • Lets you hear a sample, snooze, pause, or make a one-night adjustment
 • Remembers your choice of 10, 20, 30, or 60 minutes for snooze
 • Offers “I’m heading to bed” to finish the current window
@@ -33,4 +33,4 @@ COMPLETELY FREE AND PRIVATE
 
 No account. No advertising. No analytics. No subscription. No tracking. Your schedule stays on your Mac.
 
-Lovingly rebuilt for modern macOS in Swift 6, with system materials, dark mode, Reduced Motion, Reduced Transparency, Full Keyboard Access, and VoiceOver support.
+Lovingly rebuilt for modern macOS in Swift 6, with system materials, a dark appearance, and support for Reduce Motion, Reduce Transparency, Full Keyboard Access, and VoiceOver.

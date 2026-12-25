@@ -48,7 +48,10 @@ final class LoginItemManager: ObservableObject {
     }
 
     func refresh() {
-        state = LoginItemState(status: service.status)
+        let updated = LoginItemState(status: service.status)
+        // An error about the last attempt is out of date once the state has moved on.
+        if updated != state { lastError = nil }
+        state = updated
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -68,7 +71,8 @@ final class LoginItemManager: ObservableObject {
             lastError = error.localizedDescription
         }
 
-        refresh()
+        // A failed attempt can itself change the state, and its error has to stay.
+        state = LoginItemState(status: service.status)
     }
 
     func openSystemSettings() {

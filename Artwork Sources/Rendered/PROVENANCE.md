@@ -1,6 +1,6 @@
 # Painted artwork masters
 
-These are the working render masters for the local painted candidate. The original 4K character and icon artwork is retained unchanged. No artwork in this directory is shipped directly.
+These are the working render masters for the shipped painted artwork. The original 4K character and icon artwork is retained unchanged. No artwork in this directory is shipped directly.
 
 The three character masters were fitted to the original rest meshes. The shipped PNG/WebP alphas, dimensions and canvas placement match the existing rig textures exactly. The animation code and baked motion datasets are unchanged.
 

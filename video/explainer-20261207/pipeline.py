@@ -628,6 +628,10 @@ def align_and_build_vtt(s: requests.Session) -> None:
                 pen -= 7.5
             if left.split()[-1].lower() in dangling_ends:
                 pen += 8.0
+            if '-' in left.split()[-1]:  # one-night / adjustment
+                pen += 8.0
+            if len(left) < 12:
+                pen += 8.0
             return pen
 
         split_at = min(candidates, key=score)
@@ -649,14 +653,14 @@ def align_and_build_vtt(s: requests.Session) -> None:
             groups.append(cur)
             cur = []
 
-    # Merge ultra-short orphan splits (< 0.90s and <= 2 words, e.g. breath-split fragments) within the same paragraph.
+    # Merge fragments too brief to read (< 1.25s and <= 3 words, e.g. breath-split list items) within the same paragraph.
     merged_groups = []
     gi = 0
     while gi < len(groups):
         g = groups[gi]
         txt = ' '.join(x['word'] for x in g)
         dur = (g[-1]['end'] + 0.14) - (g[0]['start'] - 0.04)
-        if dur < 0.90 and len(g) <= 2:
+        if dur < 1.25 and len(g) <= 3:
             ends_sent = bool(re.search(r'[.?!:]$', g[-1]['word']))
             if (
                 ends_sent
@@ -684,16 +688,22 @@ def align_and_build_vtt(s: requests.Session) -> None:
     for ci, g in enumerate(merged_groups):
         prev_speech_end = merged_groups[ci - 1][-1]['end'] if ci > 0 else 0.0
         onset = refine_cue_onset(g[0], prev_speech_end)
-        joined = ' '.join(x['word'] for x in g)
+        # The narration script stays as spoken; captions match the page's typography.
+        joined = ' '.join(x['word'] for x in g).replace("'", '’').replace('menu-bar', 'menu bar')
         cues.append({
             'start': max(0.0, round(onset - 0.04, 3)),
             'end': min(total_dur - 0.05, round(g[-1]['end'] + 0.14, 3)),
             'text': wrap_two_lines(joined),
         })
 
+    # Within a scene, hold each caption until the next, so that it neither blinks nor leaves before it can be read.
     for i in range(len(cues) - 1):
-        if cues[i]['end'] > cues[i + 1]['start'] - 0.02:
+        same_scene = merged_groups[i][-1]['para'] == merged_groups[i + 1][0]['para']
+        if same_scene or cues[i]['end'] > cues[i + 1]['start'] - 0.02:
             cues[i]['end'] = max(cues[i]['start'] + 0.25, round(cues[i + 1]['start'] - 0.02, 3))
+
+    # The score is all there is to hear before the first words.
+    cues.insert(0, {'start': 0.2, 'end': round(cues[0]['start'] - 0.02, 3), 'text': '[Soft music]'})
 
     vtt_lines = ['WEBVTT', '']
     for i, c in enumerate(cues, 1):

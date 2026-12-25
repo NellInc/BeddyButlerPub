@@ -26,7 +26,7 @@ enum BeddyPalette {
     static let solidControlPressed = Color(red: 84 / 255, green: 113 / 255, blue: 156 / 255)
     static let solidDestructive = Color(red: 72 / 255, green: 24 / 255, blue: 38 / 255)
     static let solidDestructiveHover = Color(red: 106 / 255, green: 36 / 255, blue: 55 / 255)
-    static let solidDestructivePressed = Color(red: 124 / 255, green: 44 / 255, blue: 66 / 255)
+    static let solidDestructivePressed = Color(red: 48 / 255, green: 16 / 255, blue: 26 / 255)
     static let solidChipBlue = Color(red: 34 / 255, green: 82 / 255, blue: 138 / 255)
     static let solidChipBlueHover = Color(red: 46 / 255, green: 98 / 255, blue: 158 / 255)
     static let solidChipWarm = Color(red: 112 / 255, green: 74 / 255, blue: 38 / 255)
@@ -196,7 +196,9 @@ struct BeddyCard<Content: View>: View {
     }
 }
 
-private struct GlassCapsuleModifier: ViewModifier {
+/// The evening status in Tonight and Preferences. It stays flat because tinted glass brings the
+/// label below 4.5:1 in an active window.
+private struct StatusCapsuleModifier: ViewModifier {
     let tint: Color
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -204,35 +206,20 @@ private struct GlassCapsuleModifier: ViewModifier {
 
     private var increasedContrast: Bool { contrast == .increased }
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if reduceTransparency {
-            content
-                .background(BeddyPalette.solidCard, in: Capsule())
-                .overlay {
+        content
+            .background(reduceTransparency ? BeddyPalette.solidCard : tint.opacity(0.12), in: Capsule())
+            .overlay {
+                if increasedContrast || reduceTransparency {
                     Capsule().strokeBorder(
-                        increasedContrast ? BeddyPalette.lineStrongSolid : BeddyPalette.lineSolid,
+                        BeddyPalette.borderColor(
+                            reduceTransparency: reduceTransparency,
+                            increasedContrast: increasedContrast
+                        ),
                         lineWidth: increasedContrast ? 1.5 : 1
                     )
                 }
-        } else if #available(macOS 26.0, *) {
-            content
-                .glassEffect(.regular.tint(tint.opacity(0.24)), in: Capsule())
-                .overlay {
-                    if increasedContrast {
-                        Capsule().strokeBorder(BeddyPalette.lineStrong, lineWidth: 1.5)
-                    }
-                }
-        } else {
-            content
-                .background(.thinMaterial, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(
-                        increasedContrast ? BeddyPalette.lineStrong : BeddyPalette.line,
-                        lineWidth: increasedContrast ? 1.5 : 1
-                    )
-                }
-        }
+            }
     }
 }
 
@@ -245,6 +232,11 @@ private struct BeddyControlState {
     let increasedContrast: Bool
 
     var hovered: Bool { isHovering && isEnabled }
+
+    /// Quiet buttons carry muted text, so with Reduce Transparency their fills stay dark enough to read it on.
+    var solidQuietBackground: Color {
+        isPressed ? BeddyPalette.solidWell : (hovered ? BeddyPalette.solidCard : BeddyPalette.solidSubtle)
+    }
 }
 
 private struct BeddyButtonChrome<Content: View>: View {
@@ -407,11 +399,7 @@ struct BeddySubtleButtonStyle: ButtonStyle {
     }
 
     private func backgroundColor(_ state: BeddyControlState) -> Color {
-        if state.reduceTransparency {
-            return state.isPressed
-                ? BeddyPalette.solidControlHover
-                : (state.hovered ? BeddyPalette.solidControl : BeddyPalette.solidSubtle)
-        }
+        if state.reduceTransparency { return state.solidQuietBackground }
         return Color.white.opacity(state.isPressed ? 0.11 : (state.hovered ? 0.065 : 0))
     }
 
@@ -448,11 +436,7 @@ struct BeddyCapsuleButtonStyle: ButtonStyle {
     }
 
     private func backgroundColor(_ state: BeddyControlState) -> Color {
-        if state.reduceTransparency {
-            return state.isPressed
-                ? BeddyPalette.solidControlHover
-                : (state.hovered ? BeddyPalette.solidControl : BeddyPalette.solidCard)
-        }
+        if state.reduceTransparency { return state.solidQuietBackground }
         return state.hovered || state.isPressed ? BeddyPalette.glassStrong : BeddyPalette.glass
     }
 
@@ -572,7 +556,7 @@ struct BeddyWeekdayChipStyle: ButtonStyle {
         }
         if state.reduceTransparency {
             return state.isPressed
-                ? BeddyPalette.solidControl
+                ? BeddyPalette.solidCard
                 : (state.hovered ? BeddyPalette.solidSubtle : BeddyPalette.solidWell)
         }
         return Color.white.opacity(state.isPressed ? 0.10 : (state.hovered ? 0.075 : 0.04))
@@ -636,10 +620,11 @@ struct BeddyDurationBadge: View {
                 .padding(.vertical, 5)
                 .background(
                     reduceTransparency ? BeddyPalette.solidWell : Color.white.opacity(0.06),
-                    in: Capsule()
+                    // Continuous corners leave stray end lines in the captures behind the store screenshots.
+                    in: Capsule(style: .circular)
                 )
                 .overlay {
-                    Capsule()
+                    Capsule(style: .circular)
                         .strokeBorder(
                             BeddyPalette.borderColor(
                                 reduceTransparency: reduceTransparency,
@@ -663,8 +648,8 @@ private struct PrimaryGlassButtonModifier: ViewModifier {
 }
 
 extension View {
-    func glassCapsule(tint: Color) -> some View {
-        modifier(GlassCapsuleModifier(tint: tint))
+    func statusCapsule(tint: Color) -> some View {
+        modifier(StatusCapsuleModifier(tint: tint))
     }
 
     func primaryGlassButton(tint: Color = BeddyPalette.blue) -> some View {

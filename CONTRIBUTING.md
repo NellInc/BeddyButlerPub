@@ -38,8 +38,8 @@ After producing a Release application bundle, validate its identity, resources, 
 ```sh
 python3 Tools/validate_app_bundle.py \
   "/path/to/Beddy Butler.app" \
-  --version 2.0.8 \
-  --build 620 \
+  --version 2.0.9 \
+  --build 621 \
   --require-universal
 ```
 
@@ -47,8 +47,8 @@ python3 Tools/validate_app_bundle.py \
 
 1. The first viewport should answer what Beddy Butler will do tonight and when.
 2. The app should remain a menu bar companion, not a sleep tracking platform.
-3. Privacy preserving local behavior is a product feature. Do not add accounts, analytics, or network dependencies casually.
-4. Accessibility is part of the core experience. State must not depend on color or sound alone.
+3. Privacy preserving local behaviour is a product feature. Do not add accounts, analytics, or network dependencies casually.
+4. Accessibility is part of the core experience. State must not depend on colour or sound alone.
 5. Scheduling must be calendar safe around midnight, daylight saving, sleep, wake, and travel.
 6. Voice, character, icon, and brand assets require rights aware handling. Follow `ASSET_STEWARDSHIP.md` and do not replace or redistribute assets without explicit approval.
 

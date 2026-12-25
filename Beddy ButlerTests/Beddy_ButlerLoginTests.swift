@@ -7,6 +7,7 @@ import XCTest
 private final class FakeLoginItemService: LoginItemService {
     var status: SMAppService.Status
     var error: Error?
+    var statusAfterError: SMAppService.Status?
     var registerCount = 0
     var unregisterCount = 0
 
@@ -16,7 +17,10 @@ private final class FakeLoginItemService: LoginItemService {
 
     func register() throws {
         registerCount += 1
-        if let error { throw error }
+        if let error {
+            status = statusAfterError ?? status
+            throw error
+        }
         status = .enabled
     }
 
@@ -38,8 +42,8 @@ final class BeddyButlerLoginTests: XCTestCase {
             "Design and engineering by Nell Watson and David Garces."
         )
         XCTAssertEqual(ApplicationMetadata.qaCreditLine, "QA by Filip Alimpić.")
-        XCTAssertEqual(ApplicationMetadata.versionDescription, "Version 2.0.8 · Build 620")
-        XCTAssertEqual(ApplicationMetadata.versionCopyText, "Beddy Butler 2.0.8 (Build 620)")
+        XCTAssertEqual(ApplicationMetadata.versionDescription, "Version 2.0.9 · Build 621")
+        XCTAssertEqual(ApplicationMetadata.versionCopyText, "Beddy Butler 2.0.9 (Build 621)")
         XCTAssertEqual(ApplicationMetadata.copyrightLine, "© 2015–2026 Nell Watson Inc.")
     }
 
@@ -98,6 +102,24 @@ final class BeddyButlerLoginTests: XCTestCase {
         manager.setEnabled(false)
         XCTAssertEqual(service.unregisterCount, 0)
         XCTAssertEqual(manager.state, .unavailable)
+    }
+
+    @MainActor
+    func testErrorStaysAfterAFailedAttemptAndGoesOnceTheStateHasMovedOn() {
+        let service = FakeLoginItemService(status: .notRegistered)
+        service.error = TestLoginError()
+        service.statusAfterError = .requiresApproval
+        let manager = LoginItemManager(service: service)
+
+        manager.setEnabled(true)
+        XCTAssertEqual(manager.state, .requiresApproval)
+        XCTAssertNotNil(manager.lastError)
+        manager.refresh()
+        XCTAssertNotNil(manager.lastError)
+
+        service.status = .enabled
+        manager.refresh()
+        XCTAssertNil(manager.lastError)
     }
 
     @MainActor

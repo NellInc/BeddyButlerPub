@@ -35,7 +35,7 @@ A Mac already controlled by another process running as the same user can read or
 
 Report source-backed issues that realistically violate an invariant or cross one of the boundaries above. Examples include unexpected transmission or exposure of schedule data, a bypass of App Sandbox or user-controlled login persistence, unsafe legacy preference parsing with material impact, notification action confusion that changes state without the intended user action, credential disclosure, artifact substitution, an unintended upload path, compromised public links, or workflow changes that allow untrusted code to access release authority.
 
-A finding is generally high severity when it enables credential theft, unauthorized publication, release artifact substitution, or material private-data disclosure with plausible reachability. It is generally medium when it can persist unwanted behavior, alter security-sensitive state, or expose limited private schedule information under realistic conditions. Low severity applies to constrained integrity or privacy impact with substantial prerequisites. Final severity depends on proven reachability, effective controls, and concrete impact.
+A finding is generally high severity when it enables credential theft, unauthorised publication, release artifact substitution, or material private-data disclosure with plausible reachability. It is generally medium when it can persist unwanted behaviour, alter security-sensitive state, or expose limited private schedule information under realistic conditions. Low severity applies to constrained integrity or privacy impact with substantial prerequisites. Final severity depends on proven reachability, effective controls, and concrete impact.
 
 ## Out of scope and accepted limitations
 
@@ -43,18 +43,18 @@ The following are outside scope unless they demonstrate a boundary crossing or n
 
 1. Social engineering against maintainers.
 2. Denial of service against GitHub, Apple, DNS, or other third-party infrastructure.
-3. Behavior requiring physical access to an unlocked, already compromised Mac.
+3. Behaviour requiring physical access to an unlocked, already compromised Mac.
 4. A process already running as the same user reading state that macOS exposes to that user, without an app-created escalation or disclosure.
 5. Automated scanner output without a concrete, source-backed impact on Beddy Butler.
 6. Historical code outside this repository and unsupported private experiments.
 
-No exclusion authorizes publication of credentials, private user data, or weaponized proof of concept material.
+No exclusion authorises publication of credentials, private user data, or weaponized proof of concept material.
 
 ## Reporting a vulnerability
 
 Use the private reporting route at `https://github.com/NellInc/beddybutlerpub/security`. If private vulnerability reporting is unavailable, use the minimal public issue form only to request a private contact route. Do not include secrets, private bedtime details, private user data, or exploit instructions in a public issue.
 
-Include the affected version and build, macOS version, realistic attack prerequisites, impact, and the smallest safe reproduction description. Security reports are assessed against the exact candidate or public release in which the behavior occurs.
+Include the affected version and build, macOS version, realistic attack prerequisites, impact, and the smallest safe reproduction description. Security reports are assessed against the exact candidate or public release in which the behaviour occurs.
 
 ## Known limitations and compensating controls
 

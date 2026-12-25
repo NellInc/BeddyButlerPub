@@ -35,9 +35,9 @@ for (const sample of samples) {
   const updateToggle = () => {
     if (!toggle) return;
     const playing = !sample.paused && !sample.ended;
-    toggle.textContent = playing ? "❚❚ Pause sample" : "▶ Hear sample";
+    toggle.textContent = playing ? "Pause sample" : "Hear sample";
     toggle.setAttribute("aria-label", `${playing ? "Pause" : "Hear"} sample, ${title}`);
-    toggle.setAttribute("aria-pressed", String(playing));
+    toggle.setAttribute("data-playing", String(playing));
   };
   if (toggle) {
     toggle.hidden = false;
@@ -73,9 +73,12 @@ for (const sample of samples) {
       progress.hidden = false;
       syncProgress();
     }
-    if (retry) retry.hidden = true;
-    say("");
+    if (retry) {
+      if (toggle && document.activeElement === retry) toggle.focus({ preventScroll: true });
+      retry.hidden = true;
+    }
   });
+  sample.addEventListener("playing", () => say(""));
   sample.addEventListener("timeupdate", syncProgress);
   sample.addEventListener("pause", () => {
     if (!sample.error && !sample.ended) say("");

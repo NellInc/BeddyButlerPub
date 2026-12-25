@@ -7,7 +7,7 @@
 The Shy face/glove contact restriction is inherited from the source skeleton. These are deformations of flat artwork, not newly separated layers. After tuning the shared JS skeleton, regenerate the datasets and run the native rig tests; the binaries are not updated automatically during app builds.
 
 ## Verification
-The native build and all 80 tests passed on 7 September 2026. Tests load all three packaged datasets, check loop closure, 121 finite poses, zero-intensity identity, Reduced Motion restoration and changing nonblank SpriteKit-rendered images. Both captured poses of each character are written to `/tmp/beddy-native-{personality}-{0,1}.png`; the second poses were visually inspected.
+The native build and all 80 tests passed on 7 September 2026. Tests load all three packaged datasets, check loop closure, 121 finite poses, zero-intensity identity, Reduced Motion restoration and changing nonblank SpriteKit-rendered images. Both captured poses of each character are attached to the test result as `beddy-native-{personality}-{0,1}.png` and kept only when the test fails. The second poses were visually inspected on that date.
 
 SpriteKit's default recursive subdivision crashed in `add_subdivs` with this already-dense grid. Production nodes now explicitly use `subdivisionLevels = 0`, and the renderer tests exercise this fix with actual GPU readback. Earlier blank scene snapshots did not constitute rendering evidence. The passing tests use sprite readback and assert nonblank, distinct output.
 

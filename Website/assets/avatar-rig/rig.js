@@ -90,7 +90,8 @@ function characterWeights(p){
   if(digit>=0&&!inside(p,config.hands[digit<4?0:1]))return 0;
   return 1/Math.pow(Math.max(digit>=0?7:18,distance(p,a,b)),4);
  });
- const sum=ws.reduce((a,b)=>a+b,0);return ws.map(w=>w/sum);
+ // Settle onto the hips before the legs take over, so the coat edge stays unbroken.
+ const sum=ws.reduce((a,b)=>a+b,0),settle=Math.max(0,Math.min(1,(p[1]-config.legTop+90)/90));return ws.map((w,i)=>w/sum*(1-settle)+(i===0?settle:0));
 }
 function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
 function weights(p){
@@ -214,7 +215,9 @@ function skinIntoFlat(ms){
   warpedFlat[vIndex*2]=x;warpedFlat[vIndex*2+1]=y;
  }
 }
-function render(delta=0){const phase=phaseValue,amount=Number(controls.amount.value),ms=pose(phase,amount);
+// On the website the rig fades in over the still artwork, so it holds that pose, then eases into motion.
+function entrance(){if(!website)return 1;const t=Math.max(0,Math.min(1,(elapsed-.45)/.9));return t*t*(3-2*t)}
+function render(delta=0){const phase=phaseValue,amount=Number(controls.amount.value),ms=pose(phase,amount*entrance());
  skinIntoFlat(ms);
  if(gpu&&gpu.direct){gpu.draw(warpedFlat,elapsed,delta,speaking,amount);return}
  ctx.clearRect(0,0,W,H);

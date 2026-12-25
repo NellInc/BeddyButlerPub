@@ -335,7 +335,7 @@ private struct BedtimeRangePickers: View {
 
             Image(systemName: "arrow.right")
                 .flipsForRightToLeftLayoutDirection(true)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BeddyPalette.muted)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
 
@@ -350,7 +350,6 @@ private struct BedtimeRangePickers: View {
             }
 
             BeddyDurationBadge(startSeconds: startSeconds, bedSeconds: bedSeconds)
-                .padding(.bottom, 2)
 
             Spacer()
         }
@@ -466,13 +465,11 @@ private struct AnimatedButlerArtwork: View {
             .background {
                 GeometryReader { proxy in
                     let frame = proxy.frame(in: .named("beddy-preferences-scroll"))
+                    // A taller window can reveal the artwork without moving it.
+                    let isVisible = viewportHeight <= 0 || (frame.maxY > -16 && frame.minY < viewportHeight + 16)
                     Color.clear
-                        .onAppear {
-                            updateVisibility(frame)
-                        }
-                        .onChange(of: frame) { updatedFrame in
-                            updateVisibility(updatedFrame)
-                        }
+                        .onAppear { isWithinViewport = isVisible }
+                        .onChange(of: isVisible) { isWithinViewport = $0 }
                 }
             }
             .accessibilityHidden(true)
@@ -524,14 +521,6 @@ private struct AnimatedButlerArtwork: View {
         }
     }
 
-    private func updateVisibility(_ frame: CGRect) {
-        guard viewportHeight > 0 else { return }
-        let isVisible = frame.maxY > -16 && frame.minY < viewportHeight + 16
-        if isVisible != isWithinViewport {
-            isWithinViewport = isVisible
-        }
-    }
-
     private var accent: Color {
         switch personality {
         case .shy: BeddyPalette.blue
@@ -549,6 +538,7 @@ private struct ScheduleNameTextField: View {
     let commit: (String) -> String
 
     @State private var draft: String
+    @State private var savedName: String
     @FocusState private var isFocused: Bool
 
     init(
@@ -564,6 +554,7 @@ private struct ScheduleNameTextField: View {
         self.accessibilityIdentifier = accessibilityIdentifier
         self.commit = commit
         _draft = State(initialValue: value)
+        _savedName = State(initialValue: value)
     }
 
     var body: some View {
@@ -576,8 +567,11 @@ private struct ScheduleNameTextField: View {
                     commitDraft()
                 }
             }
+            // Save while typing: closing the window or quitting does not end editing first.
+            .onChange(of: draft) { savedName = commit($0) }
             .onChange(of: value) { updatedValue in
-                if !isFocused {
+                // A name set elsewhere, such as by Restore Defaults, replaces the text being typed.
+                if updatedValue != savedName {
                     draft = updatedValue
                 }
             }
@@ -729,10 +723,11 @@ struct PreferencesView: View {
                 NSTimeZone.resetSystemTimeZone()
                 timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
             }
-            .onChange(of: settings.tonightOverrideDate) { updatedDate in
-                if updatedDate == nil {
-                    showingTonightOverride = false
-                }
+            .onReceive(
+                // The week preview names tonight, and a window can stay open past midnight.
+                NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)
+            ) { _ in
+                scheduler.refreshTimeDependentState()
             }
         }
     }
@@ -836,13 +831,15 @@ struct PreferencesView: View {
     }
 
     private func schedulePreviewRow(offset: Int) -> some View {
+        let firstRow = Self.firstPreviewRow(schedule: settings.weeklySchedule)
         let preview = Self.scheduleDayPreview(
-            offset: offset,
+            offset: firstRow.offset + offset,
             schedule: settings.weeklySchedule,
             primaryName: settings.primaryScheduleName,
             alternateName: settings.alternateScheduleName
         )
-        let rowLabel = offset == 0 ? "Tonight · \(preview.dayLabel)" : preview.dayLabel
+        let isTonight = offset == 0 && firstRow.isTonight
+        let rowLabel = isTonight ? "Tonight · \(preview.dayLabel)" : preview.dayLabel
         let pillTint: Color =
             switch preview.selection {
             case .oneNightOverride: BeddyPalette.violet
@@ -853,8 +850,8 @@ struct PreferencesView: View {
 
         return HStack(spacing: 10) {
             Text(rowLabel)
-                .font(.system(size: 12.5, weight: offset == 0 ? .semibold : .regular))
-                .foregroundStyle(offset == 0 ? BeddyPalette.ink : BeddyPalette.muted)
+                .font(.system(size: 12.5, weight: isTonight ? .semibold : .regular))
+                .foregroundStyle(isTonight ? BeddyPalette.ink : BeddyPalette.muted)
                 .lineLimit(1)
 
             if let scheduleName = preview.scheduleName {
@@ -882,13 +879,15 @@ struct PreferencesView: View {
             Text(preview.compactRangeText)
                 .font(.system(size: 12.5, weight: preview.hasValidWindow ? .semibold : .regular))
                 .monospacedDigit()
-                .foregroundStyle(preview.hasValidWindow ? BeddyPalette.scheduleTime : BeddyPalette.muted)
+                .foregroundStyle(
+                    preview.hasValidWindow || isTonight ? BeddyPalette.scheduleTime : BeddyPalette.muted
+                )
                 .lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            offset == 0
+            isTonight
                 ? (reduceTransparency ? BeddyPalette.solidControl : BeddyPalette.blue.opacity(0.10))
                 : (reduceTransparency
                     ? (offset.isMultiple(of: 2) ? BeddyPalette.solidWell : Color.clear)
@@ -897,7 +896,57 @@ struct PreferencesView: View {
         )
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel(offset == 0 ? "Tonight, \(preview.accessibilityText)" : preview.accessibilityText)
+        .accessibilityLabel(isTonight ? "Tonight, \(preview.accessibilityText)" : preview.accessibilityText)
+    }
+
+    /// The row that opens the week preview, and whether it is tonight's. A window that begins after
+    /// midnight is tonight's although it carries tomorrow's date, so once this morning's is over the
+    /// list moves on.
+    static func firstPreviewRow(
+        at referenceDate: Date = Date(),
+        schedule: WeeklyBedtimeSchedule,
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> (offset: Int, isTonight: Bool) {
+        let today = calendar.startOfDay(for: referenceDate)
+        guard firstPreviewNight(at: referenceDate, schedule: schedule, calendar: calendar) == today,
+            schedule.selection(for: today, calendar: calendar) != .oneNightOverride,
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)
+        else {
+            return (0, true)
+        }
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let tonightBeginsAfterMidnight = schedule.regularWindowBeginsAfterMidnight(on: tomorrow, calendar: calendar)
+        let tomorrowIsTonight =
+            tonightBeginsAfterMidnight || calculator.window(on: tomorrow, schedule: schedule) == nil
+        if schedule.dayReplacedByAdjustment(calendar: calendar) == today {
+            // The adjusted night is over and took this morning's window with it, so tomorrow comes first.
+            return (0, tomorrowIsTonight)
+        }
+        guard let window = calculator.window(on: today, schedule: schedule) else {
+            return (tonightBeginsAfterMidnight ? 1 : 0, true)
+        }
+        guard window.end <= referenceDate,
+            schedule.regularWindowBeginsAfterMidnight(on: today, calendar: calendar)
+        else {
+            return (0, true)
+        }
+        return (1, tomorrowIsTonight)
+    }
+
+    /// Last night comes first until its window is over. Otherwise the list begins today.
+    private static func firstPreviewNight(
+        at referenceDate: Date,
+        schedule: WeeklyBedtimeSchedule,
+        calendar: Calendar
+    ) -> Date {
+        let today = calendar.startOfDay(for: referenceDate)
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+            let lastNight = ScheduleCalculator(calendar: calendar).window(on: yesterday, schedule: schedule),
+            lastNight.end > referenceDate
+        else {
+            return today
+        }
+        return yesterday
     }
 
     static func scheduleDayPreview(
@@ -910,15 +959,15 @@ struct PreferencesView: View {
         locale: Locale = .autoupdatingCurrent
     ) -> ScheduleDayPreview {
         let calculator = ScheduleCalculator(calendar: calendar)
-        var firstNight = calendar.startOfDay(for: referenceDate)
-        if let anchor = schedule.oneNightOverride?.anchorDate, anchor < firstNight,
-            let adjustment = calculator.window(on: anchor, schedule: schedule), adjustment.end > referenceDate
+        let firstNight = firstPreviewNight(at: referenceDate, schedule: schedule, calendar: calendar)
+        var night = calendar.date(byAdding: .day, value: offset, to: firstNight)
+        if let replacedDay = schedule.dayReplacedByAdjustment(calendar: calendar), firstNight <= replacedDay,
+            let listedNight = night, calendar.startOfDay(for: listedNight) >= replacedDay
         {
-            // Keep the following evening as row one, even while last night's adjustment is in progress.
-            firstNight = anchor
+            // The adjusted night already covers this day, so the rows from here move on by one.
+            night = calendar.date(byAdding: .day, value: 1, to: listedNight)
         }
-        guard let day = calendar.date(byAdding: .day, value: offset, to: firstNight)
-        else {
+        guard let day = night else {
             return ScheduleDayPreview(
                 dayLabel: "",
                 selection: nil,
@@ -932,7 +981,10 @@ struct PreferencesView: View {
         let shortDay = LocalizedScheduleText.shortDay(window?.start ?? day, calendar: calendar, locale: locale)
         // A one-night adjustment (or midnight DST jump) that shifts past midnight starts on the
         // following calendar day; distinguish it so Row 0 and Row 1 never duplicate the day label.
-        let shiftedToNextDay = window.map { !calendar.isDate($0.start, inSameDayAs: day) } ?? false
+        let shiftedToNextDay =
+            window.map {
+                !calendar.isDate($0.start, inSameDayAs: day) && calendar.component(.hour, from: $0.start) < 12
+            } ?? false
         let label = shiftedToNextDay ? "Early \(shortDay)" : shortDay
         let selection = schedule.selection(for: day, calendar: calendar)
         let scheduleName: String? =
@@ -1005,16 +1057,10 @@ struct PreferencesView: View {
                 viewportHeight: scrollViewportHeight
             )
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text("PREFERENCES")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .tracking(1.3)
-                    .foregroundStyle(BeddyPalette.blueBright)
-                Text("Beddy Butler")
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(BeddyPalette.ink)
-                    .accessibilityAddTraits(.isHeader)
-            }
+            Text("Beddy Butler")
+                .font(.largeTitle.weight(.semibold))
+                .foregroundStyle(BeddyPalette.ink)
+                .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 12)
 
@@ -1023,7 +1069,7 @@ struct PreferencesView: View {
                 .foregroundStyle(headerStatusTextColor)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
-                .glassCapsule(tint: headerStatusTint)
+                .statusCapsule(tint: headerStatusTint)
                 .accessibilityLabel("Beddy Butler status: \(headerStatusTitle)")
         }
         .padding(.horizontal, 2)
@@ -1031,8 +1077,16 @@ struct PreferencesView: View {
     }
 
     private var welcomeSchedule: some View {
+        var firstRow = Self.firstPreviewRow(schedule: settings.weeklySchedule)
+        if firstRow == (0, true),
+            let window = ScheduleCalculator().window(on: Date(), schedule: settings.weeklySchedule),
+            window.end <= Date()
+        {
+            // Tonight's window is already over, so Start leads to the next one.
+            firstRow = (1, false)
+        }
         let preview = Self.scheduleDayPreview(
-            offset: 0,
+            offset: firstRow.offset,
             schedule: settings.weeklySchedule,
             primaryName: settings.primaryScheduleName,
             alternateName: settings.alternateScheduleName
@@ -1043,10 +1097,11 @@ struct PreferencesView: View {
             case .visual: "Silent badge"
             case .both: "\(settings.personality.title) voice and badge"
             }
+        let night = firstRow.isTonight ? "Tonight" : preview.dayLabel
         let summary =
             preview.hasValidWindow
-            ? "Tonight: \(preview.compactRangeText)  ·  \(delivery)"
-            : "Tonight: \(preview.compactRangeText)"
+            ? "\(night): \(preview.compactRangeText)  ·  \(delivery)"
+            : "\(night): \(preview.compactRangeText)"
         return Text(summary)
             .font(.body.weight(.semibold))
             .monospacedDigit()
@@ -1066,6 +1121,9 @@ struct PreferencesView: View {
 
                 if !settings.hasActivatedSchedule {
                     welcomeSchedule
+                    Toggle("Open Beddy Butler at login", isOn: launchAtLoginBinding)
+                        .accessibilityIdentifier("onboarding.openAtLogin")
+                    loginItemError
                 }
 
                 Button(settings.hasActivatedSchedule ? "Close Welcome Guide" : "Start Beddy Butler") {
@@ -1101,9 +1159,6 @@ struct PreferencesView: View {
                 .font(.callout)
                 .foregroundStyle(BeddyPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-
-                Text("Beddy Butler saves changes instantly.")
-                    .foregroundStyle(BeddyPalette.muted)
             }
         }
     }
@@ -1125,16 +1180,10 @@ struct PreferencesView: View {
                             .font(.title3.weight(.semibold))
                             .textSelection(.enabled)
                         if captureAllSections {
-                            Text(scheduleDetail(relativeTo: Date()))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            scheduleDetailText(relativeTo: Date())
                         } else {
                             TimelineView(.periodic(from: .now, by: 60)) { context in
-                                Text(scheduleDetail(relativeTo: context.date))
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                scheduleDetailText(relativeTo: context.date)
                             }
                         }
                     }
@@ -1163,6 +1212,7 @@ struct PreferencesView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle("Use different times tonight", isOn: tonightOverrideBinding)
                             .accessibilityIdentifier("tonight.override.enabled")
+                            .help("These times take priority tonight, even on a normally inactive night.")
                             .accessibilityHint("Temporarily overrides your regular schedule for tonight only")
 
                         if tonightOverrideBinding.wrappedValue {
@@ -1180,17 +1230,13 @@ struct PreferencesView: View {
                                 updateBed: { settings.updateTonightOverrideBedSeconds($0) }
                             )
 
-                            Text("This one-night window takes priority, even on a normally inactive night.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-
                             if settings.tonightOverrideStartSeconds == settings.tonightOverrideBedSeconds {
                                 Label(
-                                    "Choose different start and bedtime hours for tonight.",
+                                    "Choose two different times.",
                                     systemImage: "clock.badge.exclamationmark"
                                 )
                                 .font(.callout)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(BeddyPalette.warm)
                             }
                         }
                     }
@@ -1201,7 +1247,7 @@ struct PreferencesView: View {
                 if !visibleStatusMessage.isEmpty {
                     Text(visibleStatusMessage)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BeddyPalette.muted)
                         .textSelection(.enabled)
                 }
             }
@@ -1274,7 +1320,7 @@ struct PreferencesView: View {
                     .help("Clear reminders and finish for tonight.")
                 }
 
-                Button("Pause tonight") {
+                Button(scheduler.pausesTonight ? "Pause tonight" : "Pause next bedtime") {
                     scheduler.muteForCurrentWindow()
                     AccessibilityAnnouncer.post(scheduler.lastEvent)
                 }
@@ -1319,31 +1365,28 @@ struct PreferencesView: View {
 
                 if settings.startSeconds == settings.bedSeconds {
                     Label(
-                        "Choose different start and bedtime hours.",
+                        "Choose two different times.",
                         systemImage: "clock.badge.exclamationmark"
                     )
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(BeddyPalette.warm)
                 }
 
                 Divider()
 
                 HStack {
-                    Text("Nudge frequency")
+                    Text("Nudge every")
                     Slider(value: frequencyBinding, in: 1...30, step: 1)
-                        .accessibilityLabel("Base nudge frequency")
-                        .accessibilityValue("\(Int(settings.frequencyMinutes)) minutes")
+                        .accessibilityLabel("Nudge every")
+                        .accessibilityValue(
+                            "\(Int(settings.frequencyMinutes)) to \(Int(ceil(settings.frequencyMinutes * 1.7))) minutes"
+                        )
                         .accessibilityIdentifier("schedule.frequency")
+                        .help("The time between nudges varies naturally within this range.")
                     Text("\(Int(settings.frequencyMinutes)) to \(Int(ceil(settings.frequencyMinutes * 1.7))) min")
                         .monospacedDigit()
                         .frame(minWidth: 80, alignment: .trailing)
                 }
-
-                Text(
-                    "Timing varies naturally, up to \(Int(ceil(settings.frequencyMinutes * 1.7))) minutes between nudges."
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
 
                 Divider()
 
@@ -1368,9 +1411,9 @@ struct PreferencesView: View {
                     }
 
                     if settings.activeWeekdays.isEmpty {
-                        Label("No recurring nights selected.", systemImage: "moon.slash")
+                        Label("No active nights selected.", systemImage: "calendar.badge.exclamationmark")
                             .font(.callout)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BeddyPalette.warm)
                     }
                 }
 
@@ -1384,9 +1427,9 @@ struct PreferencesView: View {
                         HStack {
                             Text("Schedule name")
                             ScheduleNameTextField(
-                                placeholder: "Alternate",
+                                placeholder: "Other",
                                 value: settings.alternateScheduleName,
-                                accessibilityLabel: "Alternate schedule name",
+                                accessibilityLabel: "Second schedule name",
                                 accessibilityIdentifier: "schedule.alternate.name",
                                 commit: settings.updateAlternateScheduleName
                             )
@@ -1401,6 +1444,9 @@ struct PreferencesView: View {
                         }
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("schedule.alternate.pattern")
+                        .help(
+                            "A rotating cycle counts every day, so it suits patterns such as four days on and four days off. Regular reminders still come only on active nights."
+                        )
 
                         if settings.alternateSchedulePattern == .selectedWeekdays {
                             VStack(alignment: .leading, spacing: 8) {
@@ -1431,13 +1477,6 @@ struct PreferencesView: View {
                                     }
                                 }
 
-                                Text(
-                                    "Choose any recurring nights, including an observance, community routine, or weekly shift."
-                                )
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
                                 if let warning = Self.alternateScheduleWeekdaysWarning(
                                     activeWeekdays: settings.activeWeekdays,
                                     alternateWeekdays: settings.alternateScheduleWeekdays,
@@ -1446,16 +1485,13 @@ struct PreferencesView: View {
                                 ) {
                                     Label(warning, systemImage: "calendar.badge.exclamationmark")
                                         .font(.callout)
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(BeddyPalette.warm)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .accessibilityIdentifier("schedule.alternate.warning")
                                 }
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Rotating cycle")
-                                    .font(.callout.weight(.medium))
-
                                 VStack(alignment: .leading, spacing: 10) {
                                     Stepper(
                                         "\(settings.primaryScheduleName): \(Self.dayCount(settings.rotationPrimaryDays))",
@@ -1477,24 +1513,17 @@ struct PreferencesView: View {
                                     displayedComponents: [.date]
                                 )
                                 .accessibilityIdentifier("schedule.rotation.anchor")
-
-                                Text(
-                                    "The cycle advances every day. Only active nights receive regular reminders. This supports patterns such as four days on and four days off."
-                                )
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                             }
                         }
 
                         BedtimeRangePickers(
-                            startLabel: "\(settings.alternateScheduleName) start",
+                            startLabel: "Begin nudging",
                             startPickerLabel: "\(settings.alternateScheduleName) nudge start time",
                             startIdentifier: "schedule.alternate.start",
                             startSeconds: settings.alternateStartSeconds,
                             updateStart: settings.updateAlternateStartSeconds,
-                            bedLabel: "\(settings.alternateScheduleName) bedtime",
-                            bedNextDayLabel: "\(settings.alternateScheduleName) bedtime next day",
+                            bedLabel: "Bedtime",
+                            bedNextDayLabel: "Bedtime next day",
                             bedPickerLabel: "\(settings.alternateScheduleName) bedtime",
                             bedIdentifier: "schedule.alternate.bedtime",
                             bedSeconds: settings.alternateBedSeconds,
@@ -1503,11 +1532,11 @@ struct PreferencesView: View {
 
                         if settings.alternateStartSeconds == settings.alternateBedSeconds {
                             Label(
-                                "Choose different start and bedtime hours for \(settings.alternateScheduleName).",
+                                "Choose two different times.",
                                 systemImage: "clock.badge.exclamationmark"
                             )
                             .font(.callout)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BeddyPalette.warm)
                         }
                     }
                     .padding(12)
@@ -1526,13 +1555,11 @@ struct PreferencesView: View {
                     }
                 }
 
-                Label(
-                    "\(Self.timeZoneDisplayName(timeZoneIdentifier)). Travel and clock changes update automatically.",
-                    systemImage: "globe"
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Label(Self.timeZoneDisplayName(timeZoneIdentifier), systemImage: "globe")
+                    .font(.callout)
+                    .foregroundStyle(BeddyPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help("Travel and clock changes update automatically.")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1573,6 +1600,7 @@ struct PreferencesView: View {
                 .pickerStyle(.segmented)
                 .accessibilityLabel("Nudge delivery")
                 .accessibilityIdentifier("nudge.delivery")
+                .help(settings.nudgeDelivery.guidance)
                 .accessibilityHint("Choose an audible reminder, a persistent visual badge, or both")
 
                 if settings.nudgeDelivery.includesSound {
@@ -1619,7 +1647,12 @@ struct PreferencesView: View {
                     Divider()
 
                     HStack(spacing: 10) {
-                        Label("Voice volume", systemImage: volumeSymbol)
+                        Label {
+                            Text("Voice volume")
+                        } icon: {
+                            // The symbols differ in width, which would move the slider while it is dragged.
+                            Image(systemName: volumeSymbol).frame(width: 22, alignment: .leading)
+                        }
                         Slider(value: volumeBinding, in: 0...1, step: 0.05)
                             .accessibilityLabel("Voice volume")
                             .accessibilityValue("\(volumePercent) percent")
@@ -1635,7 +1668,7 @@ struct PreferencesView: View {
                             systemImage: "speaker.slash.fill"
                         )
                         .font(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(BeddyPalette.warm)
                     }
                 }
 
@@ -1649,11 +1682,11 @@ struct PreferencesView: View {
                     if notificationManager.authorizationState == .denied {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(
-                                "Notification permission is disabled in System Settings. The menu-bar badge still works.",
+                                "Notification permission is disabled in System Settings. The menu bar badge still works.",
                                 systemImage: "exclamationmark.triangle.fill"
                             )
                             .font(.callout)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BeddyPalette.warm)
 
                             Button("Open Notification Settings") {
                                 notificationManager.openSystemSettings()
@@ -1666,7 +1699,7 @@ struct PreferencesView: View {
                     if let error = notificationManager.lastError {
                         Label(error, systemImage: "xmark.octagon.fill")
                             .font(.callout)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(BeddyPalette.danger)
                             .textSelection(.enabled)
                     }
                 }
@@ -1681,6 +1714,7 @@ struct PreferencesView: View {
                 Toggle("Gradually firmer reminders", isOn: progressiveBinding)
                     .fontWeight(.medium)
                     .accessibilityIdentifier("behavior.progressive")
+                    .help("Every few nudges, the butler grows more persuasive. Each bedtime window resets the voice.")
                     .accessibilityHint("Escalates the selected personality after every two or three nudges")
 
                 Picker(
@@ -1701,19 +1735,14 @@ struct PreferencesView: View {
                         systemImage: "chart.line.uptrend.xyaxis"
                     )
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(BeddyPalette.muted)
                     .accessibilityLabel(
                         "\(settings.personality.title) to \(settings.effectiveMaximumPersonality.title)"
                     )
-
-                    Text("Every few nudges, the butler grows more persuasive. Each bedtime window resets the voice.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 } else if settings.progressiveMode {
                     Text("Steady mode")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BeddyPalette.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1730,7 +1759,7 @@ struct PreferencesView: View {
 
                 if loginItemManager.state == .requiresApproval {
                     Label("macOS is waiting for approval in Login Items.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(BeddyPalette.warm)
                     Button("Open Login Items Settings") {
                         loginItemManager.openSystemSettings()
                     }
@@ -1740,16 +1769,11 @@ struct PreferencesView: View {
                 } else if loginItemManager.state == .unavailable {
                     #if DEBUG
                         Label("Launch at login becomes available in a signed app build.", systemImage: "info.circle")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(BeddyPalette.muted)
                     #endif
                 }
 
-                if let error = loginItemManager.lastError {
-                    Label(error, systemImage: "xmark.octagon.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
-                }
+                loginItemError
 
                 Divider()
 
@@ -1768,10 +1792,6 @@ struct PreferencesView: View {
                     .accessibilityIdentifier("startup.restoreDefaults")
                     .accessibilityHint("Asks before restoring Beddy Butler settings")
                 }
-
-                Text("Restoring defaults keeps Open at Login and macOS notification permission unchanged.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1789,20 +1809,26 @@ struct PreferencesView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "Schedules, personality, volume, nudge options, pauses, one-night adjustments, and pending visual nudges will return to their original recommended values."
+                "Schedules, personality, volume, snooze duration and nudge options will return to their recommended values. Pauses, one-night adjustments and waiting nudges will be cleared. Open at Login and macOS notification permission stay unchanged."
             )
         }
     }
 
-    private var footer: some View {
-        HStack {
-            Label("Changes save automatically.", systemImage: "checkmark.circle.fill")
-            Spacer()
-            Text("\(ApplicationMetadata.displayName) \(ApplicationMetadata.shortVersion)")
+    @ViewBuilder
+    private var loginItemError: some View {
+        if let error = loginItemManager.lastError {
+            Label(error, systemImage: "xmark.octagon.fill")
+                .font(.callout)
+                .foregroundStyle(BeddyPalette.danger)
+                .textSelection(.enabled)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 4)
+    }
+
+    private var footer: some View {
+        Text("\(ApplicationMetadata.displayName) \(ApplicationMetadata.shortVersion)")
+            .font(.caption)
+            .foregroundStyle(BeddyPalette.muted)
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
@@ -1840,7 +1866,7 @@ struct PreferencesView: View {
         alternateScheduleName: String
     ) -> String? {
         if alternateWeekdays.isEmpty {
-            return "Choose at least one night. \(primaryScheduleName) currently applies every active night."
+            return "Choose at least one night. \(primaryScheduleName) currently applies on every active night."
         }
         if activeWeekdays.intersection(alternateWeekdays).isEmpty {
             return
@@ -1874,8 +1900,11 @@ struct PreferencesView: View {
             ("Awaiting setup", "clock", BeddyPalette.blueBright)
         case .finishedTonight:
             ("Finished", "moon.zzz.fill", BeddyPalette.violet)
-        case .visualNudgeWaiting:
-            (hasActivatedSchedule ? "Nudge waiting" : "Badge preview", MenuBarIcon.nudgeSymbol, BeddyPalette.warm)
+        case .visualNudgeWaiting(let count, _, _, _):
+            (
+                hasActivatedSchedule ? (count == 1 ? "Nudge waiting" : "Nudges waiting") : "Badge preview",
+                MenuBarIcon.nudgeSymbol, BeddyPalette.warm
+            )
         case .snoozed:
             ("Snoozed", "timer", BeddyPalette.warm)
         case .paused:
@@ -1917,27 +1946,35 @@ struct PreferencesView: View {
         case .scheduled(let nextNudge, _):
             return "Next nudge: \(LocalizedScheduleText.dayAndTime(nextNudge))"
         case .noSchedule:
-            return "Waiting for a valid bedtime window"
+            return settings.activeWeekdays.isEmpty ? "No active nights" : "Waiting for a valid bedtime window"
         }
     }
 
-    private func scheduleDetail(relativeTo referenceDate: Date) -> String {
+    @ViewBuilder
+    private func scheduleDetailText(relativeTo referenceDate: Date) -> some View {
+        if let detail = scheduleDetail(relativeTo: referenceDate) {
+            Text(detail)
+                .font(.callout)
+                .foregroundStyle(BeddyPalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func scheduleDetail(relativeTo referenceDate: Date) -> String? {
         switch scheduler.eveningState {
-        case .awaitingSetup:
-            return "Press Start Beddy Butler when ready."
+        case .awaitingSetup, .snoozed, .paused:
+            return nil
         case .finishedTonight(let nextNudge):
             if let nextNudge {
-                return "Next reminder: \(LocalizedScheduleText.dayAndTime(nextNudge))."
+                return "Next nudge: \(LocalizedScheduleText.dayAndTime(nextNudge))."
             }
-            return "No further reminders scheduled."
-        case .visualNudgeWaiting(_, _, let mutedUntil, let isSnoozed):
+            return "No further nudges scheduled."
+        case .visualNudgeWaiting(_, let nextNudge, let mutedUntil, let isSnoozed):
             if let mutedUntil {
                 let action = isSnoozed ? "Snoozed" : "Paused"
                 return "\(action) until \(LocalizedScheduleText.dayAndTime(mutedUntil))."
             }
-            return "The menu-bar badge and count remain until you acknowledge them."
-        case .snoozed, .paused:
-            return "Beddy Butler will remain quiet, then continue automatically."
+            return nextNudge.map { "Next nudge: \(LocalizedScheduleText.dayAndTime($0))." }
         case .scheduled(let nextNudge, let personality):
             let relative = LocalizedScheduleText.relativeTime(nextNudge, relativeTo: referenceDate)
             let presentation =
@@ -1951,7 +1988,9 @@ struct PreferencesView: View {
                 }
             return "\(presentation), \(relative)."
         case .noSchedule:
-            return "Adjust the bedtime window below to resume scheduling."
+            return settings.activeWeekdays.isEmpty
+                ? "Choose at least one night below to resume scheduling."
+                : "Adjust the bedtime window below to resume scheduling."
         }
     }
 
@@ -1978,14 +2017,12 @@ struct PreferencesView: View {
 
     private var previewGuidance: String {
         switch scheduler.previewDelivery ?? .visual {
-        case .sound:
+        case .sound, .both:
             settings.personality.guidance
         case .visual:
             scheduler.hasFinishedTonight
                 ? "You’ve finished for tonight. Undo finish to preview a badge."
                 : settings.nudgeDelivery.guidance
-        case .both:
-            settings.personality.guidance + " A badge stays in the menu bar until acknowledged."
         }
     }
 
@@ -1996,9 +2033,9 @@ struct PreferencesView: View {
         case .visual:
             scheduler.hasFinishedTonight
                 ? "Unavailable after finishing tonight. Undo finish to preview a badge"
-                : "Shows a silent menu-bar badge that remains until acknowledged"
+                : "Shows a silent menu bar badge that remains until acknowledged"
         case .both:
-            "Plays one randomly selected voice clip and shows a menu-bar badge"
+            "Plays one randomly selected voice clip and shows a menu bar badge"
         }
     }
 
@@ -2017,24 +2054,25 @@ struct PreferencesView: View {
 
     private var visibleStatusMessage: String {
         let event = scheduler.lastEvent
-        // The heading or badge detail already gives the live status. Keep the
-        // receipt for accessibility announcements without printing it twice.
-        if settings.isMuted(), event == "Good night." || event.hasPrefix("Snoozed until ") { return "" }
-        if !event.isEmpty, event != "Schedule is active.", !isStaleStatusReceipt(event) {
-            return event
-        }
-        if !settings.hasActivatedSchedule { return "" }
-        if settings.isMuted() { return "" }
-        if settings.activeWeekdays.isEmpty && scheduler.nextNudge == nil && !scheduler.canSnooze {
-            return "No active nights are selected."
-        }
-        if scheduler.nextNudge == nil, !settings.isMuted() {
-            return "No valid bedtime window is configured."
-        }
-        return scheduler.canSnooze || scheduler.isSnoozed
-            ? "Your bedtime window is active."
-            : "Waiting for tonight’s bedtime window."
+        return isStaleStatusReceipt(event) ? "" : Self.receiptBesideHeading(event)
     }
+
+    /// The heading and its detail already give the live status, so the receipt leaves out what they
+    /// say. VoiceOver still announces all of it.
+    static func receiptBesideHeading(_ event: String) -> String {
+        if receiptsShownInHeading.contains(event) || event.hasPrefix("Snoozed until ") { return "" }
+        let waitingBadge = " Visual bedtime badge is waiting in the menu bar."
+        return event.hasSuffix(waitingBadge) ? String(event.dropLast(waitingBadge.count)) : event
+    }
+
+    private static let receiptsShownInHeading: Set<String> = [
+        "Schedule is active.",
+        "No active nights are selected.",
+        "No valid bedtime window is configured.",
+        "Visual bedtime badge is waiting in the menu bar.",
+        "Good night.",
+        "Nudges are paused for this bedtime window.",
+    ]
 
     /// Receipts describing a state that has since ended (a pause that expired or was
     /// resumed, or a schedule that became valid again) fall back to the live lines.

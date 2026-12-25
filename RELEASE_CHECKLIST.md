@@ -24,16 +24,16 @@ Use `COMPLETION_AUDIT.md` for the programme-wide proof matrix. This checklist re
 2. Confirm the signed app passes `python3 Tools/validate_app_bundle.py <app> --version <version> --build <build> --require-universal --require-signed-security --require-distribution-authority`, including a Developer ID authority, hardened runtime, App Sandbox, no debug entitlement, and no unexpected entitlements. The release script enforces this before notarization.
 3. Record Nell's approval for the exact clean commit, version, and build. Set `BEDDY_NOTARIZATION_APPROVAL` to `NOTARIZE:<40-character-commit>:<version>:<build>`, then run `Tools/release.sh <version> <build> --notarized` from a Mac holding the Developer ID Application identity.
 4. Install the notarized build on a clean macOS account.
-5. Confirm first launch, normal and pending menu-bar icons, left-click Tonight panel, right-click command menu, preferences, audio, Open at Login approval, quit, and relaunch.
+5. Confirm first launch, normal and pending menu bar icons, left-click Tonight panel, right-click command menu, preferences, audio, Open at Login approval, quit, and relaunch.
 
 ## Mac App Store gate
 
-1. In the existing App Store Connect record (id1197329062) for bundle identifier `com.nellwatson.Beddy-Butler`, create the 2.0.8 version before uploading a build.
+1. In the existing App Store Connect record (id1197329062) for bundle identifier `com.nellwatson.Beddy-Butler`, create the 2.0.9 version before uploading a build.
 2. Accept current developer agreements.
-3. Run `Tools/app_store_release.sh --preflight 2.0.8 620` and resolve every failure.
+3. Run `Tools/app_store_release.sh --preflight 2.0.9 621` and resolve every failure.
 4. Confirm an Apple Distribution certificate or Xcode managed cloud signing is available.
-5. Record Nell's approval for the exact clean commit, version, and build. Set `BEDDY_APP_STORE_UPLOAD_APPROVAL` to `APP_STORE_UPLOAD:<40-character-commit>:2.0.8:620`, run `Tools/app_store_release.sh --upload 2.0.8 620`, and confirm the build finishes processing in App Store Connect.
-6. Apply the copy and URLs from `AppStore/en-GB`, then upload the six 2880 by 1800 images from `AppStore/Screenshots` in filename order.
+5. Record Nell's approval for the exact clean commit, version, and build. Set `BEDDY_APP_STORE_UPLOAD_APPROVAL` to `APP_STORE_UPLOAD:<40-character-commit>:2.0.9:621`, run `Tools/app_store_release.sh --upload 2.0.9 621`, and confirm the build finishes processing in App Store Connect.
+6. Replace the images in `AppStore/Screenshots` with the pictures Nell has approved for this version; the present ones show an earlier interface. Apply the copy and URLs from `AppStore/en-GB`, then upload the six 2880 by 1800 images in filename order.
 7. Complete the age rating, pricing, territories, export compliance, content rights, and app privacy questionnaires accurately.
 8. Confirm the Marketing, Support, and Privacy URLs return HTTP 200 over HTTPS before submission.
 9. Test the processed build through TestFlight on a clean macOS account before sending it to review.

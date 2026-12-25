@@ -94,7 +94,7 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         XCTAssertFalse(settings.alternateScheduleEnabled)
         XCTAssertEqual(settings.alternateScheduleWeekdays, [6, 7])
         XCTAssertEqual(settings.primaryScheduleName, "Regular")
-        XCTAssertEqual(settings.alternateScheduleName, "Alternate")
+        XCTAssertEqual(settings.alternateScheduleName, "Other")
         XCTAssertEqual(settings.alternateSchedulePattern, .selectedWeekdays)
         XCTAssertEqual(settings.rotationPrimaryDays, 4)
         XCTAssertEqual(settings.rotationAlternateDays, 4)
@@ -390,6 +390,7 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         settings.enableTonightOverride()
         settings.updateNotificationAlertsEnabled(true)
         settings.recordVisualNudge()
+        settings.recordNudge(at: Date())
         settings.mute(until: Date().addingTimeInterval(3_600))
         settings.completeOnboarding()
 
@@ -408,7 +409,7 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         XCTAssertEqual(settings.alternateStartSeconds, AppSettings.defaultStartSeconds)
         XCTAssertEqual(settings.alternateBedSeconds, AppSettings.defaultBedSeconds)
         XCTAssertEqual(settings.primaryScheduleName, "Regular")
-        XCTAssertEqual(settings.alternateScheduleName, "Alternate")
+        XCTAssertEqual(settings.alternateScheduleName, "Other")
         XCTAssertEqual(settings.alternateSchedulePattern, .selectedWeekdays)
         XCTAssertEqual(settings.rotationPrimaryDays, 4)
         XCTAssertEqual(settings.rotationAlternateDays, 4)
@@ -416,10 +417,12 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         XCTAssertFalse(settings.notificationAlertsEnabled)
         XCTAssertEqual(settings.pendingVisualNudgeCount, 0)
         XCTAssertNil(settings.lastVisualNudgeAt)
+        XCTAssertNil(settings.lastNudgeAt)
         XCTAssertNil(settings.mutedUntil)
         XCTAssertTrue(settings.hasCompletedOnboarding)
 
         let restored = AppSettings(defaults: defaults)
+        XCTAssertNil(restored.lastNudgeAt)
         XCTAssertEqual(restored.personality, .shy)
         XCTAssertEqual(restored.activeWeekdays, Set(1...7))
         XCTAssertNil(restored.mutedUntil)
@@ -748,5 +751,673 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         XCTAssertEqual(boolSettings.bedSeconds, AppSettings.defaultBedSeconds)
         XCTAssertFalse(boolSettings.hasCompletedOnboarding)
         XCTAssertFalse(boolSettings.hasActivatedSchedule)
+    }
+
+    @MainActor
+    func testDaytimeAdjustmentPastMidnightCoversTheComingNightInEitherEditOrder() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let morning = try localDate(21, 10, calendar: calendar)
+        for startFirst in [true, false] {
+            let defaults = freshDefaults()
+            let settings = AppSettings(defaults: defaults)
+            settings.enableTonightOverride(on: morning, calendar: calendar)
+            if startFirst {
+                settings.updateTonightOverrideStartSeconds(30 * 60, at: morning, calendar: calendar)
+            }
+            settings.updateTonightOverrideBedSeconds(2 * 3_600, at: morning, calendar: calendar)
+            if !startFirst {
+                settings.updateTonightOverrideStartSeconds(30 * 60, at: morning, calendar: calendar)
+            }
+
+            // Read back what a relaunch would see.
+            let restored = AppSettings(defaults: defaults)
+            XCTAssertTrue(restored.tonightOverridePending(at: morning, calendar: calendar))
+            let window = try XCTUnwrap(
+                calculator.window(containingOrAfter: morning, schedule: restored.weeklySchedule))
+            XCTAssertEqual(window.start, try localDate(22, 0, 30, calendar: calendar))
+            XCTAssertEqual(window.end, try localDate(22, 2, calendar: calendar))
+            // The evening it replaces stays quiet, and the one after is back to normal.
+            XCTAssertEqual(
+                calculator.window(containingOrAfter: window.end, schedule: restored.weeklySchedule)?.start,
+                try localDate(22, 21, 30, calendar: calendar))
+            XCTAssertEqual(restored.tonightOverrideExpiryDate(calendar: calendar), window.end)
+        }
+    }
+
+    @MainActor
+    func testAdjustmentReplacesARegularWindowThatBeginsAfterMidnight() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let evening = try localDate(21, 20, calendar: calendar)
+        let morning = try localDate(22, 2, calendar: calendar)
+        let followingNight = try localDate(23, 0, 30, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(30 * 60)
+        settings.updateBedSeconds(2 * 3_600)
+
+        // Switching it on changes nothing until the times are edited.
+        settings.enableTonightOverride(on: evening, calendar: calendar)
+        XCTAssertEqual(settings.tonightOverrideStartSeconds, 30 * 60)
+        XCTAssertEqual(settings.tonightOverrideBedSeconds, 2 * 3_600)
+        let unchanged = calculator.window(containingOrAfter: evening, schedule: settings.weeklySchedule)
+        XCTAssertEqual(unchanged?.start, try localDate(22, 0, 30, calendar: calendar))
+        XCTAssertEqual(unchanged?.end, morning)
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: morning, schedule: settings.weeklySchedule)?.start, followingNight)
+
+        settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(23 * 3_600, at: evening, calendar: calendar)
+        let earlier = try XCTUnwrap(
+            calculator.window(containingOrAfter: evening, schedule: settings.weeklySchedule))
+        XCTAssertEqual(earlier.start, try localDate(21, 22, calendar: calendar))
+        XCTAssertEqual(earlier.end, try localDate(21, 23, calendar: calendar))
+        // The usual 00:30 has moved, so it must not nudge as well.
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: earlier.end, schedule: settings.weeklySchedule)?.start,
+            followingNight)
+
+        // The adjustment holds that window back until it would have ended.
+        XCTAssertEqual(settings.tonightOverrideExpiryDate(calendar: calendar), morning)
+        settings.clearExpiredTonightOverride(at: morning, calendar: calendar)
+        XCTAssertNil(settings.tonightOverrideDate)
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: morning, schedule: settings.weeklySchedule)?.start, followingNight)
+    }
+
+    @MainActor
+    func testAdjustingTheSmallHoursAheadLeavesTheFollowingNightAlone() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let justAfterMidnight = try localDate(22, 0, 15, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(30 * 60)
+        settings.updateBedSeconds(2 * 3_600)
+
+        settings.enableTonightOverride(on: justAfterMidnight, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(3 * 3_600, at: justAfterMidnight, calendar: calendar)
+
+        let window = try XCTUnwrap(
+            calculator.window(containingOrAfter: justAfterMidnight, schedule: settings.weeklySchedule))
+        XCTAssertEqual(window.start, try localDate(22, 0, 30, calendar: calendar))
+        XCTAssertEqual(window.end, try localDate(22, 3, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: window.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 0, 30, calendar: calendar))
+        // It ends with this morning, so the coming night can be adjusted in its turn.
+        XCTAssertEqual(settings.tonightOverrideExpiryDate(calendar: calendar), window.end)
+    }
+
+    @MainActor
+    func testMovingARunningAfterMidnightAdjustmentEarlierKeepsTheSameNight() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let running = try localDate(22, 0, 45, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(30 * 60)
+        settings.updateBedSeconds(2 * 3_600)
+        settings.enableTonightOverride(on: try localDate(21, 20, calendar: calendar), calendar: calendar)
+
+        settings.updateTonightOverrideStartSeconds(23 * 3_600, at: running, calendar: calendar)
+
+        let window = try XCTUnwrap(
+            calculator.window(containingOrAfter: running, schedule: settings.weeklySchedule))
+        XCTAssertEqual(window.start, try localDate(21, 23, calendar: calendar))
+        XCTAssertEqual(window.end, try localDate(22, 2, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: window.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 0, 30, calendar: calendar))
+    }
+
+    @MainActor
+    func testEditingARunningAdjustmentAfterMidnightStaysWithItsNight() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let evening = try localDate(21, 20, calendar: calendar)
+        let running = try localDate(22, 0, 30, calendar: calendar)
+        let tomorrow = try localDate(22, 21, 30, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.enableTonightOverride(on: evening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(2 * 3_600, at: evening, calendar: calendar)
+
+        // The usual 23:00 bedtime is over, but the adjusted night is not.
+        settings.updateTonightOverrideBedSeconds(3 * 3_600, at: running, calendar: calendar)
+        let extended = try XCTUnwrap(
+            calculator.window(containingOrAfter: running, schedule: settings.weeklySchedule))
+        XCTAssertEqual(extended.start, try localDate(21, 22, calendar: calendar))
+        XCTAssertEqual(extended.end, try localDate(22, 3, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: extended.end, schedule: settings.weeklySchedule)?.start, tomorrow)
+
+        // Times that are over by now mean the coming evening.
+        settings.updateTonightOverrideBedSeconds(23 * 3_600 + 45 * 60, at: running, calendar: calendar)
+        let coming = try XCTUnwrap(
+            calculator.window(containingOrAfter: running, schedule: settings.weeklySchedule))
+        XCTAssertEqual(coming.start, try localDate(22, 22, calendar: calendar))
+        XCTAssertEqual(coming.end, try localDate(22, 23, 45, calendar: calendar))
+    }
+
+    @MainActor
+    func testAdjustingAnAfterMidnightWindowInTheSmallHoursChangesOneNight() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let usualEnd = try localDate(22, 2, calendar: calendar)
+        let followingNight = try localDate(23, 0, 30, calendar: calendar)
+        // Before and during the usual 00:30 to 02:00.
+        for minute in [15, 45] {
+            let now = try localDate(22, 0, minute, calendar: calendar)
+            let settings = AppSettings(defaults: freshDefaults())
+            settings.updateStartSeconds(30 * 60)
+            settings.updateBedSeconds(2 * 3_600)
+            settings.enableTonightOverride(on: now, calendar: calendar)
+
+            settings.updateTonightOverrideStartSeconds(23 * 3_600, at: now, calendar: calendar)
+            let window = try XCTUnwrap(
+                calculator.window(containingOrAfter: now, schedule: settings.weeklySchedule))
+            XCTAssertEqual(window.start, try localDate(21, 23, calendar: calendar))
+            XCTAssertEqual(window.end, usualEnd)
+            XCTAssertEqual(
+                calculator.window(containingOrAfter: usualEnd, schedule: settings.weeklySchedule)?.start,
+                followingNight)
+
+            // With both times over, they mean the coming evening, in place of the small hours after it.
+            settings.updateTonightOverrideBedSeconds(23 * 3_600 + 30 * 60, at: now, calendar: calendar)
+            let coming = try XCTUnwrap(
+                calculator.window(containingOrAfter: now, schedule: settings.weeklySchedule))
+            XCTAssertEqual(coming.start, try localDate(22, 23, calendar: calendar))
+            XCTAssertEqual(coming.end, try localDate(22, 23, 30, calendar: calendar))
+            XCTAssertEqual(
+                calculator.window(containingOrAfter: coming.end, schedule: settings.weeklySchedule)?.start,
+                try localDate(24, 0, 30, calendar: calendar))
+        }
+    }
+
+    @MainActor
+    func testAdjustingTheLastEveningBeforeDaySleepLeavesTheNextMorningAlone() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        // Tuesday 21 July is the last evening of day shifts. From Wednesday, sleep moves to the morning.
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(23 * 3_600 + 30 * 60)
+        settings.updateAlternateScheduleEnabled(true)
+        for weekday in 1...7 {
+            settings.updateAlternateScheduleWeekday(weekday, isSelected: (4...7).contains(weekday))
+        }
+        settings.updateAlternateStartSeconds(8 * 3_600)
+        settings.updateAlternateBedSeconds(10 * 3_600)
+
+        let evening = try localDate(21, 20, calendar: calendar)
+        settings.enableTonightOverride(on: evening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(21 * 3_600, at: evening, calendar: calendar)
+        let tonight = try XCTUnwrap(
+            calculator.window(containingOrAfter: evening, schedule: settings.weeklySchedule))
+        XCTAssertEqual(tonight.start, try localDate(21, 21, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: tonight.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(22, 8, calendar: calendar))
+
+        // Moved to the morning and then, after midnight, back to last evening, it leaves both mornings alone.
+        let smallHours = try localDate(22, 0, 30, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(11 * 3_600, at: evening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(9 * 3_600, at: evening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(23 * 3_600, at: smallHours, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(1 * 3_600, at: smallHours, calendar: calendar)
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: smallHours, schedule: settings.weeklySchedule)?.start,
+            try localDate(21, 23, calendar: calendar))
+        for (from, morning) in try [
+            (localDate(22, 1, calendar: calendar), 22), (localDate(22, 10, calendar: calendar), 23),
+        ] {
+            XCTAssertEqual(
+                calculator.window(containingOrAfter: from, schedule: settings.weeklySchedule)?.start,
+                try localDate(morning, 8, calendar: calendar))
+        }
+        settings.clearTonightOverride()
+
+        // Later that evening the morning is next, and moving it past noon keeps it on Wednesday.
+        let lateEvening = try localDate(21, 23, 45, calendar: calendar)
+        settings.enableTonightOverride(on: lateEvening, calendar: calendar)
+        XCTAssertEqual(settings.tonightOverrideStartSeconds, 8 * 3_600)
+        settings.updateTonightOverrideBedSeconds(14 * 3_600, at: lateEvening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(12 * 3_600 + 30 * 60, at: lateEvening, calendar: calendar)
+        let moved = try XCTUnwrap(
+            calculator.window(containingOrAfter: lateEvening, schedule: settings.weeklySchedule))
+        XCTAssertEqual(moved.start, try localDate(22, 12, 30, calendar: calendar))
+        XCTAssertEqual(moved.end, try localDate(22, 14, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: moved.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 8, calendar: calendar))
+    }
+
+    @MainActor
+    func testAnAdjustmentStaysOnWhileItsTimesRunIntoTheNextSleep() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        // Nights from 22:00, but on Wednesday 22 July sleep is by day.
+        settings.updateStartSeconds(22 * 3_600)
+        settings.updateBedSeconds(1 * 3_600)
+        settings.updateAlternateScheduleEnabled(true)
+        for weekday in 1...7 {
+            settings.updateAlternateScheduleWeekday(weekday, isSelected: weekday == 4)
+        }
+        settings.updateAlternateStartSeconds(8 * 3_600)
+        settings.updateAlternateBedSeconds(16 * 3_600)
+
+        let morning = try localDate(22, 9, 40, calendar: calendar)
+        settings.enableTonightOverride(on: morning, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(30 * 60, at: morning, calendar: calendar)
+        // The bedtime is stepped down from 16:00, so the times cover this moment until it reads 09:00.
+        for bedtime in stride(from: 15, through: 2, by: -1) {
+            settings.updateTonightOverrideBedSeconds(bedtime * 3_600, at: morning, calendar: calendar)
+            settings.clearExpiredTonightOverride(at: morning, calendar: calendar)
+            XCTAssertNotNil(settings.tonightOverrideDate, "\(bedtime):00")
+        }
+        let window = calculator.window(containingOrAfter: morning, schedule: settings.weeklySchedule)
+        XCTAssertEqual(window?.start, try localDate(23, 0, 30, calendar: calendar))
+        XCTAssertEqual(window?.end, try localDate(23, 2, calendar: calendar))
+    }
+
+    @MainActor
+    func testMovingTodaysDaySleepLeavesTomorrowsAlone() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(8 * 3_600)
+        settings.updateBedSeconds(10 * 3_600)
+
+        // This morning's window is over. A time still ahead today is today's, not tomorrow's.
+        let noon = try localDate(22, 12, calendar: calendar)
+        settings.enableTonightOverride(on: noon, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(14 * 3_600, at: noon, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(12 * 3_600 + 30 * 60, at: noon, calendar: calendar)
+        let moved = try XCTUnwrap(calculator.window(containingOrAfter: noon, schedule: settings.weeklySchedule))
+        XCTAssertEqual(moved.start, try localDate(22, 12, 30, calendar: calendar))
+        XCTAssertEqual(moved.end, try localDate(22, 14, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: moved.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 8, calendar: calendar))
+    }
+
+    @MainActor
+    func testNewTimesAfterMidnightMeanTheNextTimeTheyComeRound() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let hour = 3_600
+        let half = 30 * 60
+        let daySleep = (8 * hour, 10 * hour)
+        let smallHours = (half, 2 * hour)
+        let lateEvening = (22 * hour, 23 * hour + half)
+        // The usual window, a moment on 22 July, the new times, and when they should begin and end.
+        let cases = try [
+            (daySleep, localDate(22, 7, 30, calendar: calendar), lateEvening, (22, 22, 0), (22, 23, 30)),
+            (daySleep, localDate(22, 7, 30, calendar: calendar), (22 * hour, 2 * hour), (22, 22, 0), (23, 2, 0)),
+            (daySleep, localDate(22, 7, 30, calendar: calendar), (20 * hour, 22 * hour), (22, 20, 0), (22, 22, 0)),
+            (daySleep, localDate(22, 6, 40, calendar: calendar), (half, 3 * hour), (23, 0, 30), (23, 3, 0)),
+            ((5 * hour, 6 * hour), localDate(22, 2, 30, calendar: calendar), lateEvening, (22, 22, 0), (22, 23, 30)),
+            (smallHours, localDate(22, 0, 20, calendar: calendar), lateEvening, (22, 22, 0), (22, 23, 30)),
+            // The usual window is under way.
+            (daySleep, localDate(22, 9, calendar: calendar), lateEvening, (22, 22, 0), (22, 23, 30)),
+            (smallHours, localDate(22, 0, 45, calendar: calendar), lateEvening, (22, 22, 0), (22, 23, 30)),
+        ]
+        for (usual, now, new, begins, ends) in cases {
+            for startFirst in [true, false] {
+                let settings = AppSettings(defaults: freshDefaults())
+                settings.updateStartSeconds(usual.0)
+                settings.updateBedSeconds(usual.1)
+                settings.enableTonightOverride(on: now, calendar: calendar)
+                if startFirst {
+                    settings.updateTonightOverrideStartSeconds(new.0, at: now, calendar: calendar)
+                    settings.clearExpiredTonightOverride(at: now, calendar: calendar)
+                }
+                settings.updateTonightOverrideBedSeconds(new.1, at: now, calendar: calendar)
+                settings.clearExpiredTonightOverride(at: now, calendar: calendar)
+                settings.updateTonightOverrideStartSeconds(new.0, at: now, calendar: calendar)
+                settings.clearExpiredTonightOverride(at: now, calendar: calendar)
+
+                let context = "\(usual) to \(new) at \(now), \(startFirst)"
+                XCTAssertTrue(settings.tonightOverridePending(at: now, calendar: calendar), context)
+                let window = calculator.window(containingOrAfter: now, schedule: settings.weeklySchedule)
+                XCTAssertEqual(
+                    window?.start, try localDate(begins.0, begins.1, begins.2, calendar: calendar), context)
+                XCTAssertEqual(window?.end, try localDate(ends.0, ends.1, ends.2, calendar: calendar), context)
+            }
+        }
+    }
+
+    @MainActor
+    func testCuttingTheUsualSmallHoursShortEndsThatNight() throws {
+        let calendar = localCalendar()
+        let running = try localDate(22, 0, 45, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(30 * 60)
+        settings.updateBedSeconds(2 * 3_600)
+        settings.enableTonightOverride(on: running, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(40 * 60, at: running, calendar: calendar)
+        settings.clearExpiredTonightOverride(at: running, calendar: calendar)
+
+        XCTAssertEqual(
+            ScheduleCalculator(calendar: calendar)
+                .window(containingOrAfter: running, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 0, 30, calendar: calendar))
+        // The adjustment holds the usual window back until it would have ended.
+        XCTAssertEqual(
+            settings.tonightOverrideExpiryDate(calendar: calendar), try localDate(22, 2, calendar: calendar))
+    }
+
+    @MainActor
+    func testAnEarlierBedtimeThatIsOverMeansTheNextTimeItComesRound() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let hour = 3_600
+        let half = 30 * 60
+        // The usual window, tonight's times and when they were set, then a new bedtime and when it was set.
+        let cases = try [
+            (
+                (21 * hour + half, 23 * hour), (half, 2 * hour), localDate(21, 20, calendar: calendar),
+                hour, localDate(22, 1, 15, calendar: calendar),
+                localDate(23, 0, 30, calendar: calendar), localDate(23, 1, calendar: calendar)
+            ),
+            (
+                (half, 2 * hour), (23 * hour + 45 * 60, 2 * hour), localDate(21, 23, 50, calendar: calendar),
+                0, localDate(22, 0, 5, calendar: calendar),
+                localDate(22, 23, 45, calendar: calendar), localDate(23, 0, calendar: calendar)
+            ),
+            (
+                (8 * hour, 10 * hour), (22 * hour, 2 * hour), localDate(21, 20, calendar: calendar),
+                23 * hour + half, localDate(22, 1, calendar: calendar),
+                localDate(22, 22, calendar: calendar), localDate(22, 23, 30, calendar: calendar)
+            ),
+        ]
+        for (usual, tonight, setAt, newBedtime, movedAt, begins, ends) in cases {
+            let settings = AppSettings(defaults: freshDefaults())
+            settings.updateStartSeconds(usual.0)
+            settings.updateBedSeconds(usual.1)
+            settings.enableTonightOverride(on: setAt, calendar: calendar)
+            settings.updateTonightOverrideStartSeconds(tonight.0, at: setAt, calendar: calendar)
+            settings.updateTonightOverrideBedSeconds(tonight.1, at: setAt, calendar: calendar)
+            XCTAssertEqual(
+                calculator.window(containingOrAfter: movedAt, schedule: settings.weeklySchedule)?.contains(movedAt),
+                true)
+
+            settings.updateTonightOverrideBedSeconds(newBedtime, at: movedAt, calendar: calendar)
+            settings.clearExpiredTonightOverride(at: movedAt, calendar: calendar)
+            let window = calculator.window(containingOrAfter: movedAt, schedule: settings.weeklySchedule)
+            XCTAssertEqual(window?.start, begins, "\(usual) to \(tonight)")
+            XCTAssertEqual(window?.end, ends, "\(usual) to \(tonight)")
+        }
+    }
+
+    @MainActor
+    func testTimesThatCoverThisMomentAreInForceNow() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let begins = try localDate(21, 21, 30, calendar: calendar)
+        for isNightOff in [false, true] {
+            // The usual window is over on both sides of midnight.
+            for now in try [localDate(21, 23, 50, calendar: calendar), localDate(22, 0, 20, calendar: calendar)] {
+                let settings = AppSettings(defaults: freshDefaults())
+                settings.updateActiveWeekday(3, isActive: !isNightOff)
+                settings.enableTonightOverride(on: now, calendar: calendar)
+                settings.updateTonightOverrideBedSeconds(45 * 60, at: now, calendar: calendar)
+
+                let window = try XCTUnwrap(
+                    calculator.window(containingOrAfter: now, schedule: settings.weeklySchedule))
+                XCTAssertEqual(window.start, begins, "at \(now)")
+                XCTAssertEqual(window.end, try localDate(22, 0, 45, calendar: calendar), "at \(now)")
+                XCTAssertEqual(
+                    calculator.window(containingOrAfter: window.end, schedule: settings.weeklySchedule)?.start,
+                    try localDate(22, 21, 30, calendar: calendar), "at \(now)")
+            }
+        }
+    }
+
+    /// The time fields send every digit and click. Only the finished times may decide the outcome.
+    @MainActor
+    func testHalfTypedTimesLeaveNoTrace() throws {
+        let calendar = localCalendar()
+        let hour = 3_600
+        let half = 30 * 60
+        func steps(from old: Int, to new: Int) -> [[Int]] {
+            let hours = new / hour * hour
+            let minutes = new % hour
+            return [
+                [new],
+                [hours + old % hour, new],
+                [old / hour * hour + minutes, new],
+                // Digit by digit: 2, 22, 22:3, 22:30.
+                [new / hour / 10 * hour + old % hour, hours + old % hour, hours + minutes / 600 * 60, new],
+            ]
+        }
+        let moments = try [(21, 23, 45), (22, 0, 20), (22, 0, 45), (22, 9, 0)].map {
+            try localDate($0.0, $0.1, $0.2, calendar: calendar)
+        }
+        let usuals = [(21 * hour + half, 23 * hour), (22 * hour, hour), (half, 2 * hour), (8 * hour, 10 * hour)]
+        let edits = [
+            (20 * hour, 22 * hour + half), (22 * hour + half, half), (23 * hour, 45 * 60), (15 * 60, 50 * 60),
+            (9 * hour + 15 * 60, 11 * hour),
+        ]
+        for usual in usuals {
+            let defaults = freshDefaults()
+            let settings = AppSettings(defaults: defaults)
+            settings.updateStartSeconds(usual.0)
+            settings.updateBedSeconds(usual.1)
+            for now in moments {
+                func enter(_ values: [Int], isStart: Bool, _ context: String) {
+                    for value in values {
+                        if isStart {
+                            settings.updateTonightOverrideStartSeconds(value, at: now, calendar: calendar)
+                        } else {
+                            settings.updateTonightOverrideBedSeconds(value, at: now, calendar: calendar)
+                        }
+                        settings.clearExpiredTonightOverride(at: now, calendar: calendar)
+                        XCTAssertNotNil(settings.tonightOverrideDate, "\(context) switched off at \(value)")
+                    }
+                }
+                for (start, bed) in edits {
+                    settings.clearTonightOverride()
+                    settings.enableTonightOverride(on: now, calendar: calendar)
+                    let old = (settings.tonightOverrideStartSeconds, settings.tonightOverrideBedSeconds)
+                    enter([start], isStart: true, "whole")
+                    enter([bed], isStart: false, "whole")
+                    let expected = settings.weeklySchedule
+
+                    for (style, (starts, beds)) in zip(steps(from: old.0, to: start), steps(from: old.1, to: bed))
+                        .enumerated()
+                    {
+                        for startFirst in [true, false] {
+                            settings.clearTonightOverride()
+                            settings.enableTonightOverride(on: now, calendar: calendar)
+                            let context = "\(usual) at \(now) to \(start)-\(bed), style \(style), \(startFirst)"
+                            enter(startFirst ? starts : beds, isStart: startFirst, context)
+                            if style == 1 {
+                                // A relaunch between the two fields changes nothing either.
+                                let relaunched = AppSettings(defaults: defaults)
+                                XCTAssertEqual(relaunched.weeklySchedule, settings.weeklySchedule, context)
+                            }
+                            enter(startFirst ? beds : starts, isStart: !startFirst, context)
+                            XCTAssertEqual(settings.weeklySchedule, expected, context)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testTheComingEveningCanBeSetWhileAnAdjustedNightIsStillRunning() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let evening = try localDate(21, 20, calendar: calendar)
+        let running = try localDate(22, 0, 30, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.enableTonightOverride(on: evening, calendar: calendar)
+        settings.updateTonightOverrideStartSeconds(22 * 3_600, at: evening, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(2 * 3_600, at: evening, calendar: calendar)
+
+        settings.updateTonightOverrideStartSeconds(21 * 3_600, at: running, calendar: calendar)
+        settings.updateTonightOverrideBedSeconds(22 * 3_600 + 30 * 60, at: running, calendar: calendar)
+
+        let window = try XCTUnwrap(
+            calculator.window(containingOrAfter: running, schedule: settings.weeklySchedule))
+        XCTAssertEqual(window.start, try localDate(22, 21, calendar: calendar))
+        XCTAssertEqual(window.end, try localDate(22, 22, 30, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: window.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 21, 30, calendar: calendar))
+    }
+
+    @MainActor
+    func testAnAdjustedNightOffInTheSmallHoursBelongsToTheEveningBefore() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let justAfterMidnight = try localDate(22, 0, 5, calendar: calendar)
+        let running = try localDate(22, 0, 45, calendar: calendar)
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(30 * 60)
+        settings.updateBedSeconds(2 * 3_600)
+        settings.updateActiveWeekday(4, isActive: false)
+
+        settings.enableTonightOverride(on: justAfterMidnight, calendar: calendar)
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: justAfterMidnight, schedule: settings.weeklySchedule)?.start,
+            try localDate(22, 0, 30, calendar: calendar))
+        settings.updateTonightOverrideStartSeconds(23 * 3_600, at: running, calendar: calendar)
+
+        let window = try XCTUnwrap(
+            calculator.window(containingOrAfter: running, schedule: settings.weeklySchedule))
+        XCTAssertEqual(window.start, try localDate(21, 23, calendar: calendar))
+        XCTAssertEqual(window.end, try localDate(22, 2, calendar: calendar))
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: window.end, schedule: settings.weeklySchedule)?.start,
+            try localDate(23, 0, 30, calendar: calendar))
+    }
+
+    /// Whatever the times, the moment and the order of the edits, new times land ahead of now and take
+    /// the place of the sleep around them. Every other night stays as it was.
+    @MainActor
+    func testAnAdjustmentLandsAheadAndLeavesOtherNightsAlone() throws {
+        let calendar = localCalendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let days = try (19...26).map { try localDate($0, 0, calendar: calendar) }
+        let midnight = try localDate(22, 0, calendar: calendar)
+        let moments = try [(21, 20, 0), (21, 23, 30), (22, 0, 15), (22, 0, 45), (22, 9, 0)].map {
+            try localDate($0.0, $0.1, $0.2, calendar: calendar)
+        }
+        let half = 30 * 60
+        let hour = 3_600
+        let regulars = [
+            (21 * hour + half, 23 * hour), (22 * hour, hour), (half, 2 * hour), (8 * hour, 10 * hour),
+        ]
+        let edits = [
+            (20 * hour, 22 * hour), (22 * hour, 2 * hour), (23 * hour + half, hour), (half, 3 * hour),
+            (7 * hour, 9 * hour + half), (12 * hour + half, 14 * hour),
+        ]
+        func windows(_ schedule: WeeklyBedtimeSchedule, after date: Date) -> [DateInterval] {
+            days.compactMap { calculator.window(on: $0, schedule: schedule) }.filter { $0.end > date }
+                .map { DateInterval(start: $0.start, end: $0.end) }.sorted()
+        }
+        for (start, bed) in regulars {
+            let settings = AppSettings(defaults: freshDefaults())
+            settings.updateStartSeconds(start)
+            settings.updateBedSeconds(bed)
+            let regular = settings.weeklySchedule
+            for (index, switchedOn) in moments.enumerated() {
+                for edited in moments[index...] {
+                    let usual = windows(regular, after: edited)
+                    // Last evening's usual window keeps its adjustment until it would have ended.
+                    let lastEveningGoesOn = usual[0].start < midnight && edited >= midnight
+                    for (newStart, newBed) in edits {
+                        for startFirst in [true, false] {
+                            settings.clearTonightOverride()
+                            settings.enableTonightOverride(on: switchedOn, calendar: calendar)
+                            settings.clearExpiredTonightOverride(at: edited, calendar: calendar)
+                            guard settings.tonightOverrideDate != nil else { continue }
+                            if startFirst {
+                                settings.updateTonightOverrideStartSeconds(newStart, at: edited, calendar: calendar)
+                            }
+                            settings.updateTonightOverrideBedSeconds(newBed, at: edited, calendar: calendar)
+                            settings.updateTonightOverrideStartSeconds(newStart, at: edited, calendar: calendar)
+
+                            let adjusted = windows(settings.weeklySchedule, after: edited)
+                            let added = adjusted.filter { !usual.contains($0) }
+                            let context =
+                                "\(start)-\(bed) to \(newStart)-\(newBed), on \(switchedOn), edited \(edited), \(startFirst)"
+                            XCTAssertLessThanOrEqual(added.count, 1, context)
+                            // Before midnight, evening times that are over mean that tonight is over.
+                            if edited >= midnight, !lastEveningGoesOn {
+                                XCTAssertEqual(added.count, 1, context)
+                            }
+                            for lost in usual where lost != usual[0] && !adjusted.contains(lost) {
+                                let distance = added.first.map { abs($0.start.timeIntervalSince(lost.start)) }
+                                XCTAssertLessThan(distance ?? .infinity, 12 * 3_600, "\(context) lost \(lost)")
+                            }
+                            for kept in adjusted {
+                                guard let new = added.first, kept != new else { continue }
+                                let apart = max(
+                                    kept.start.timeIntervalSince(new.end), new.start.timeIntervalSince(kept.end))
+                                XCTAssertGreaterThanOrEqual(apart, 6 * 3_600, "\(context) keeps \(kept)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testFirstRealNudgeTakesOverAPreviewedBadge() {
+        let defaults = freshDefaults()
+        let settings = AppSettings(defaults: defaults)
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+        settings.recordVisualNudgePreview(at: now)
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 1)
+        XCTAssertTrue(AppSettings(defaults: defaults).visualNudgeIsPreview)
+
+        settings.recordVisualNudge(at: now)
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 1)
+        XCTAssertFalse(AppSettings(defaults: defaults).visualNudgeIsPreview)
+        settings.recordVisualNudge(at: now)
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 2)
+
+        // Previewing beside waiting nudges leaves them real.
+        settings.recordVisualNudgePreview(at: now)
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 2)
+        XCTAssertFalse(settings.visualNudgeIsPreview)
+        settings.clearVisualNudges()
+        settings.recordVisualNudgePreview(at: now)
+        settings.clearVisualNudges()
+        XCTAssertFalse(AppSettings(defaults: defaults).visualNudgeIsPreview)
+    }
+
+    @MainActor
+    func testARealNudgeFromAnEarlierReleaseEndsABadgePreview() {
+        let defaults = freshDefaults()
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        AppSettings(defaults: defaults).recordVisualNudgePreview(at: now)
+        XCTAssertTrue(AppSettings(defaults: defaults).visualNudgeIsPreview)
+
+        // Version 2.0.8 counts its nudges on top and does not know that the first was a preview.
+        defaults.set(3, forKey: UserDefaultKeys.pendingVisualNudgeCount.rawValue)
+        defaults.set(now.addingTimeInterval(600), forKey: UserDefaultKeys.lastVisualNudgeAt.rawValue)
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertFalse(settings.visualNudgeIsPreview)
+        settings.recordVisualNudge(at: now.addingTimeInterval(1_200))
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 4)
+    }
+
+    @MainActor
+    func testUndoFinishDoesNotBringBackAPreviewedBadge() {
+        let settings = AppSettings(defaults: freshDefaults())
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        settings.recordVisualNudgePreview(at: now)
+        settings.finishWindow(until: now.addingTimeInterval(3_600))
+        XCTAssertFalse(settings.visualNudgeIsPreview)
+        XCTAssertTrue(settings.undoFinishedWindow(at: now))
+        XCTAssertEqual(settings.pendingVisualNudgeCount, 0)
+        XCTAssertNil(settings.lastVisualNudgeAt)
     }
 }

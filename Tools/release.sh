@@ -13,12 +13,12 @@ archive="${temporary_base}/BeddyButler-${version:-release}-${build:-build}.xcarc
 exported="${temporary_base}/BeddyButler-${version:-release}-${build:-build}-export"
 
 if [[ -z "$version" || -z "$build" ]]; then
-  print -u2 "Usage: Tools/release.sh <marketing-version> <build-number> [--local|--notarized]"
+  print -u2 "Usage: Tools/release.sh <marketing-version> <build-number> --local|--notarized"
   exit 64
 fi
 
 if [[ "$mode" != "--notarized" && "$mode" != "--local" ]]; then
-  print -u2 "The optional third argument must be --local or --notarized."
+  print -u2 "The third argument must be --local or --notarized."
   exit 64
 fi
 
@@ -121,6 +121,11 @@ python3 Tools/validate_app_bundle.py "$app" \
 codesign --verify --deep --strict --verbose=2 "$app"
 
 if [[ "$mode" == "--notarized" ]]; then
+  # Tests and archiving take minutes. The tree must still be the approved commit.
+  python3 Tools/require_publication_approval.py \
+    --action notarize \
+    --version "$version" \
+    --build "$build"
   ditto -c -k --keepParent "$app" "$notary_zip"
   xcrun notarytool submit "$notary_zip" \
     --keychain-profile "$notary_profile" \

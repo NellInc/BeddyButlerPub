@@ -122,6 +122,26 @@ final class BeddyButlerNotificationTests: XCTestCase {
         XCTAssertTrue(settings.notificationAlertsEnabled)
     }
 
+    func testRequestErrorGoesOnceAlertsAreAllowedInSystemSettings() async {
+        let settings = AppSettings(defaults: makeDefaults())
+        let center = TestLocalNotificationCenter()
+        let manager = LocalNotificationManager(center: center)
+        center.completeNextStatus(.denied)
+        await settleMainActorTasks()
+
+        manager.setEnabled(true, settings: settings)
+        center.completeNextRequest(granted: false, error: CocoaError(.featureUnsupported))
+        await settleMainActorTasks()
+        center.completeNextStatus(.denied)
+        await settleMainActorTasks()
+        XCTAssertNotNil(manager.lastError)
+
+        manager.refreshAuthorizationState(settings: settings)
+        center.completeNextStatus(.authorized)
+        await settleMainActorTasks()
+        XCTAssertNil(manager.lastError)
+    }
+
     func testAuthorizationRefreshDisablesAlertsAfterPermissionIsRevoked() async {
         let defaults = makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -335,6 +355,39 @@ final class BeddyButlerNotificationTests: XCTestCase {
             updatedCategory.actions.first { $0.identifier == LocalNotificationManager.snoozeAction }
         )
         XCTAssertEqual(updatedSnooze.title, "Snooze 20 min")
+    }
+
+    func testSnoozeAndPauseOnAPreviewedAlertPutThePreviewAway() throws {
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.completeOnboarding()
+        let manager = LocalNotificationManager(center: TestLocalNotificationCenter(), settings: settings)
+        var events: [String] = []
+        manager.onAcknowledge = { events.append("acknowledge") }
+        manager.onSnooze = { events.append("snooze") }
+        manager.onPause = { events.append("pause") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let midday = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12)))
+        let bedtime = try XCTUnwrap(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 22)))
+        let respond = { (action: String, date: Date) in
+            manager.handleNotificationResponse(action, deliveredAt: date, now: date, calendar: calendar)
+        }
+
+        settings.recordVisualNudgePreview(at: midday)
+        respond(LocalNotificationManager.snoozeAction, midday)
+        respond(LocalNotificationManager.pauseAction, midday)
+        XCTAssertEqual(events, ["acknowledge", "acknowledge"])
+
+        // During the bedtime window the buttons do what they say.
+        respond(LocalNotificationManager.snoozeAction, bedtime)
+        XCTAssertEqual(events.last, "snooze")
+
+        // A real nudge left from an earlier night keeps waiting.
+        settings.recordVisualNudge(at: midday)
+        respond(LocalNotificationManager.pauseAction, midday)
+        XCTAssertEqual(events, ["acknowledge", "acknowledge", "snooze"])
     }
 
     private func makeDefaults() -> UserDefaults {

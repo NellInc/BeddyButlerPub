@@ -13,13 +13,13 @@
   <link rel="icon" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261214-5">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261224-1">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Beddy Butler">
   <meta property="og:description" content="Three original voices, a silent badge and a bedtime that suits your week. Free for Mac.">
   <meta property="og:url" content="https://www.beddybutler.com/">
   <meta property="og:image" content="https://www.beddybutler.com/assets/social-preview.jpg">
-  <meta property="og:image:alt" content="Beddy Butler beside a crescent moon beneath a night sky">
+  <meta property="og:image:alt" content="Beddy Butler beside a crescent moon beneath a night sky, with the words: Revamped for modern macOS. Beddy Butler. A gentler way to go to bed. Download free.">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
@@ -28,12 +28,12 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Beddy Butler",
-    "softwareVersion": "2.0.7",
+    "softwareVersion": "2.0.8",
     "applicationCategory": "LifestyleApplication",
     "operatingSystem": "macOS 13 or later",
     "description": "A Mac menu bar companion that offers flexible, accessible bedtime reminders.",
     "url": "https://www.beddybutler.com/",
-    "downloadUrl": "https://apps.apple.com/gb/app/beddy-butler/id1197329062?mt=12",
+    "installUrl": "https://apps.apple.com/gb/app/beddy-butler/id1197329062?mt=12",
     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"},
     "author": [
       {"@type": "Person", "name": "Nell Watson"},
@@ -56,7 +56,7 @@
       <img src="/assets/favicon.png" srcset="/assets/favicon.png 1x, /assets/apple-touch-icon.png 2x" width="42" height="42" alt="">
       <span>Beddy Butler</span>
     </a>
-    <nav aria-label="Main navigation">
+    <nav aria-label="Main">
       <a href="#personalities">Personalities</a>
       <a href="#features">Features</a>
       <a href="/accessibility/">Accessibility</a>
@@ -95,14 +95,14 @@
     <section class="personalities section-shell" id="personalities" aria-labelledby="personalities-title">
       <div class="section-heading centre">
         <div><h2 id="personalities-title">How firmly may he insist?</h2></div>
-        <p>Try the three voices. Progressive mode can start softly and get firmer as bedtime approaches.</p>
+        <p>Try the three voices. With gradually firmer reminders, he starts with your chosen voice and steps up every few nudges.</p>
       </div>
       <div class="persona-grid">
         <article class="persona-card shy">
           <div class="persona-art" data-avatar="shy"><img src="/assets/shy-480.webp" srcset="/assets/shy-480.webp 480w, /assets/shy-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="709" loading="lazy" alt="The Shy Butler yawning politely"></div>
           <h3>Shy</h3><p>A discreet hint, delivered behind a white glove.</p>
           <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-shy-toggle" aria-controls="sample-shy" aria-label="Hear sample, Shy" hidden>▶ Hear sample</button>
+            <button class="sample-toggle" type="button" id="sample-shy-toggle" aria-controls="sample-shy" aria-label="Hear sample, Shy" hidden>Hear sample</button>
             <progress class="sample-progress" id="sample-shy-progress" max="100" value="0" aria-hidden="true" hidden></progress>
             <audio id="sample-shy" aria-label="Shy voice sample" controls preload="none" src="/assets/shy-sample.mp3"></audio>
             <span class="sample-status" id="sample-shy-status" role="status" aria-live="polite"></span>
@@ -113,7 +113,7 @@
           <div class="persona-art" data-avatar="insistent"><img src="/assets/insistent-480.webp" srcset="/assets/insistent-480.webp 480w, /assets/insistent-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="605" loading="lazy" alt="The Insistent Butler asking firmly"></div>
           <h3>Insistent</h3><p>Perfect manners, with a distinct note of impatience.</p>
           <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-insistent-toggle" aria-controls="sample-insistent" aria-label="Hear sample, Insistent" hidden>▶ Hear sample</button>
+            <button class="sample-toggle" type="button" id="sample-insistent-toggle" aria-controls="sample-insistent" aria-label="Hear sample, Insistent" hidden>Hear sample</button>
             <progress class="sample-progress" id="sample-insistent-progress" max="100" value="0" aria-hidden="true" hidden></progress>
             <audio id="sample-insistent" aria-label="Insistent voice sample" controls preload="none" src="/assets/insistent-sample.mp3"></audio>
             <span class="sample-status" id="sample-insistent-status" role="status" aria-live="polite"></span>
@@ -124,7 +124,7 @@
           <div class="persona-art" data-avatar="zombie"><img src="/assets/zombie-480.webp" srcset="/assets/zombie-480.webp 480w, /assets/zombie-960.webp 960w" sizes="(max-width: 720px) calc(100vw - 86px), 370px" width="480" height="651" loading="lazy" alt="The Zombie Butler in theatrical undead character"></div>
           <h3>Zombie</h3><p>A glimpse of tomorrow morning if you stay up much longer.</p>
           <div class="sample-player">
-            <button class="sample-toggle" type="button" id="sample-zombie-toggle" aria-controls="sample-zombie" aria-label="Hear sample, Zombie" hidden>▶ Hear sample</button>
+            <button class="sample-toggle" type="button" id="sample-zombie-toggle" aria-controls="sample-zombie" aria-label="Hear sample, Zombie" hidden>Hear sample</button>
             <progress class="sample-progress" id="sample-zombie-progress" max="100" value="0" aria-hidden="true" hidden></progress>
             <audio id="sample-zombie" aria-label="Zombie voice sample" controls preload="none" src="/assets/zombie-sample.mp3"></audio>
             <span class="sample-status" id="sample-zombie-status" role="status" aria-live="polite"></span>
@@ -139,27 +139,27 @@
         <h2 id="explainer-title">A tour of the night shift.</h2>
       </div>
       <div class="explainer-frame">
-        <video id="explainer-video" src="/assets/beddy-butler-explainer.mp4?v=20261214-3" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp?v=20261214-3" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
-          <track kind="captions" src="/assets/beddy-butler-explainer.vtt?v=20261214-3" srclang="en" label="English">
-          <a href="/assets/beddy-butler-explainer.mp4?v=20261214-3">Open the film as an MP4</a>.
+        <video id="explainer-video" src="/assets/beddy-butler-explainer.mp4?v=20261224-1" width="1920" height="1080" poster="/assets/beddy-butler-explainer-poster.webp?v=20261214-3" preload="auto" controls playsinline aria-label="Beddy Butler explainer film">
+          <track kind="captions" src="/assets/beddy-butler-explainer.vtt?v=20261224-1" srclang="en" label="English">
+          <a href="/assets/beddy-butler-explainer.mp4?v=20261224-1">Open the film as an MP4</a>.
         </video>
         <button class="explainer-overlay" id="explainer-overlay" type="button" aria-label="Play the Beddy Butler explainer film, 3 minutes 22 seconds" hidden>
           <span class="explainer-play-btn" aria-hidden="true"><svg class="ui-icon" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
           <span class="explainer-duration" aria-hidden="true">3:22</span>
         </button>
       </div>
-      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4?v=20261214-3">Open the MP4 directly</a>.</p>
+      <p class="explainer-error" id="explainer-error" role="alert" hidden>The video could not be loaded here. <a href="/assets/beddy-butler-explainer.mp4?v=20261224-1">Open the MP4 directly</a>.</p>
       <details class="explainer-transcript">
         <summary>Read the video transcript</summary>
         <div class="explainer-transcript-copy">
-          <p>Beddy Butler is a free, native Mac menu bar companion with a simple mission: helping night owls end the evening with grace. Ten years after the original release, it returns lovingly rebuilt from the ground up for today's Macs, preserving all the charm of the classic character while rethinking everything around him for modern macOS.</p>
+          <p>Beddy Butler is a free, native Mac menu bar companion with a simple mission: helping night owls end the evening with grace. Ten years after the original release, it returns lovingly rebuilt from the ground up for today’s Macs, preserving all the charm of the classic character while rethinking everything around him for modern macOS.</p>
           <p>Beddy lives quietly in your menu bar until the hour arrives. One left click reveals your Tonight card: your next nudge, active personality, schedule progress, and quick controls to snooze, pause, or wrap up for the night. A right click opens every command without cluttering your desktop.</p>
           <p>When bedtime approaches, you choose how firmly he may insist. Begin with the Shy Butler for a discreet, courteous hint. Step up to Insistent when politeness alone is not getting through. Or let the theatrical Zombie Butler remind you how tomorrow might feel if you stay up far too late. Turn on Progressive mode, and he gently escalates after every few reminders before resetting fresh for the next evening. Every voice comes from ninety-one preserved original recordings, restored into eighty-six clear, balanced clips, with duplicate takes removed and long pauses cleanly trimmed so every nudge stays complete and brief.</p>
           <p>Real weeks rarely fit a rigid template. Beddy Butler lets you name two independent schedules and assign any weekdays to either, whether for weekends, observances, or late evenings. Need a rotating roster? Build a repeating cycle of active and rest nights from any anchor date. Windows cross midnight effortlessly, and reminder timing varies naturally so nudges never feel robotic.</p>
           <p>When plans change, a one-night adjustment overrides tonight alone, even on a normally inactive night, leaving your regular routine untouched. Remembered ten, twenty, thirty, or sixty-minute snoozes, one-click pause, and finish-tonight controls keep you in command. Because every schedule is calendar-based, time-zone travel, daylight saving, sleep, and wake all recalculate automatically.</p>
-          <p>A bedtime reminder never has to depend on hearing. Choose sound, a persistent visual menu-bar badge that waits across relaunches until acknowledged, or both together, paired with optional silent Notification Centre alerts offering Acknowledge, Snooze, and Pause actions. It works naturally with Mac screen readers, full keyboard control, and calmer display settings if you prefer less motion or less glass transparency, while the butler himself comes to life with smooth, storybook-style animation.</p>
-          <p>Best of all, your bedtime is strictly your business. There is no account to create, no ads, no tracking, and the app cannot even connect to the internet. Everything stays safely on your Mac, protected by Apple's built-in privacy safeguards.</p>
-          <p>Put tomorrow's you to bed. Download Beddy Butler free on the Mac App Store, or visit beddybutler.com.</p>
+          <p>A bedtime reminder never has to depend on hearing. Choose sound, a persistent visual menu bar badge that waits across relaunches until acknowledged, or both together, paired with optional silent Notification Centre alerts offering Acknowledge, Snooze, and Pause actions. It works naturally with Mac screen readers, full keyboard control, and calmer display settings if you prefer less motion or less glass transparency, while the butler himself comes to life with smooth, storybook-style animation.</p>
+          <p>Best of all, your bedtime is strictly your business. There is no account to create, no ads, no tracking, and the app cannot even connect to the internet. Everything stays safely on your Mac, protected by Apple’s built-in privacy safeguards.</p>
+          <p>Put tomorrow’s you to bed. Download Beddy Butler free on the Mac App Store, or visit beddybutler.com.</p>
         </div>
       </details>
     </section>
@@ -193,12 +193,12 @@
         <div class="app-popover">
           <div class="popover-cap"></div>
           <div class="panel-head">
-            <div class="panel-title"><span>Tonight</span>Wind down gently</div>
+            <div class="panel-title">Wind down gently</div>
             <span class="status-pill"><i></i> On duty</span>
           </div>
           <div class="next-card">
             <span class="clock-orb" aria-hidden="true"><svg class="ui-icon" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></span>
-            <div><small>NEXT NUDGE</small><strong>10:32 PM</strong><p>Today</p><p>Shy Butler · Sound + badge</p></div>
+            <div><small>NEXT NUDGE</small><strong>10:32 PM</strong><p>Today</p><p>Shy Butler · Sound&nbsp;+&nbsp;badge</p></div>
             <img src="/assets/shy-480.webp" width="480" height="709" loading="lazy" alt="">
           </div>
           <div class="schedule-line"><span>Evening routine</span><strong>10:00 PM → 11:30 PM</strong></div>
@@ -230,7 +230,7 @@
 
     <section class="accessibility section-shell" id="accessibility" aria-labelledby="accessibility-title">
       <div class="access-orbit" aria-hidden="true">
-        <div class="badge-orbit"><svg class="ui-icon" focusable="false" width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span>3</span></div>
+        <div class="badge-orbit"><svg class="ui-icon" focusable="false" width="68" height="68" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/><path d="M18.4 2.6q.45 2.75 3.2 3.2q-2.75.45-3.2 3.2q-.45-2.75-3.2-3.2q2.75-.45 3.2-3.2Z"/><path d="M14.6 7.9q.27 1.63 1.9 1.9q-1.63.27-1.9 1.9q-.27-1.63-1.9-1.9q1.63-.27 1.9-1.9Z"/></svg></div>
         <span class="orbit-label orbit-a">Sound</span>
         <span class="orbit-label orbit-b">Visual</span>
         <span class="orbit-label orbit-c">Both</span>
@@ -277,12 +277,12 @@
   </main>
 
   <footer>
-    <div class="footer-brand"><img src="/assets/favicon.png" srcset="/assets/favicon.png 1x, /assets/apple-touch-icon.png 2x" width="38" height="38" alt=""><span><strong>Beddy Butler</strong><small>A gentler way to go to bed.</small></span></div>
-    <nav aria-label="Footer navigation"><a href="/accessibility/">Accessibility</a><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="/press/">Press</a></nav>
-    <p>© 2015–2026 Nell Watson Inc. Made for night owls with mornings ahead.</p>
+    <div class="footer-brand"><img src="/assets/favicon.png" srcset="/assets/favicon.png 1x, /assets/apple-touch-icon.png 2x" width="38" height="38" alt=""><strong>Beddy Butler</strong></div>
+    <nav aria-label="Footer"><a href="/accessibility/">Accessibility</a><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="/press/">Press</a></nav>
+    <p>© 2015–2026 Nell Watson Inc.</p>
   </footer>
-  <script src="/assets/samples.js?v=2" defer></script>
-  <script src="/assets/explainer.js?v=8" defer></script>
+  <script src="/assets/samples.js?v=3" defer></script>
+  <script src="/assets/explainer.js?v=9" defer></script>
   <script src="/assets/avatar-rig/website.js?v=4" defer></script>
 </body>
 </html>

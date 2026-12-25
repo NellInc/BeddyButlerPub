@@ -797,6 +797,15 @@ final class BeddyButlerWallClockTests: XCTestCase {
             contrast(try composite(BeddyPalette.danger, over: solidDestructiveHover), solidDestructiveHover),
             4.5
         )
+        let solidDestructivePressed = try composite(BeddyPalette.solidDestructivePressed, over: (0, 0, 0))
+        XCTAssertGreaterThanOrEqual(
+            contrast(try composite(BeddyPalette.danger, over: solidDestructivePressed), solidDestructivePressed),
+            4.5
+        )
+        for quietFill in [BeddyPalette.solidWell, BeddyPalette.solidSubtle] {
+            let surface = try composite(quietFill, over: (0, 0, 0))
+            XCTAssertGreaterThanOrEqual(contrast(try composite(BeddyPalette.muted, over: surface), surface), 4.5)
+        }
 
         // All 4 accessibility modes produce distinct border tokens while Normal Dark remains unchanged.
         let normal = BeddyPalette.borderColor(reduceTransparency: false, increasedContrast: false)
@@ -809,6 +818,57 @@ final class BeddyButlerWallClockTests: XCTestCase {
             BeddyPalette.lineHover
         )
         XCTAssertEqual(Set([normal, rtOnly, hcOnly, both]).count, 4)
+    }
+
+    @MainActor
+    func testScheduleNameIsSavedWhileTypingAndGivesWayToRestoredDefaults() throws {
+        let defaults = makeIsolatedDefaults(prefix: "BeddyButlerNameTests")
+        let settings = AppSettings(defaults: defaults)
+        let scheduler = ButlerTimer(settings: settings, audioPlayer: SilentTestAudioPlayer())
+        defer { scheduler.invalidateTimers() }
+        // The panel is never shown, so the test takes no focus from other apps.
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 1_800),
+            styleMask: [.titled, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        let host = NSHostingView(
+            rootView: PreferencesView(
+                settings: settings,
+                scheduler: scheduler,
+                loginItemManager: LoginItemManager(service: SilentTestLoginService()),
+                notificationManager: LocalNotificationManager(
+                    center: SilentTestNotificationCenter(), settings: settings)
+            )
+        )
+        panel.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        func nameField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable, field.stringValue == "Regular" { return field }
+            return view.subviews.lazy.compactMap { nameField(in: $0) }.first
+        }
+        settle()
+
+        let field = try XCTUnwrap(nameField(in: host))
+        XCTAssertTrue(panel.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("Night shift ", replacementRange: editor.selectedRange())
+        settle()
+        // Saved before editing ends, without disturbing the space that has just been typed.
+        XCTAssertEqual(AppSettings(defaults: defaults).primaryScheduleName, "Night shift")
+        XCTAssertEqual(field.stringValue, "Night shift ")
+
+        settings.restoreRecommendedDefaults()
+        settle()
+        XCTAssertEqual(field.stringValue, "Regular")
+        panel.makeFirstResponder(nil)
+        settle()
+        XCTAssertEqual(AppSettings(defaults: defaults).primaryScheduleName, "Regular")
     }
 
     @MainActor

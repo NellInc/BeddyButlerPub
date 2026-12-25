@@ -182,7 +182,14 @@ python3 Tools/validate_app_bundle.py \
   --require-signed-security
 
 destination="export"
-[[ "$mode" == "--upload" ]] && destination="upload"
+if [[ "$mode" == "--upload" ]]; then
+  # Tests and archiving take minutes. The tree must still be the approved commit.
+  python3 Tools/require_publication_approval.py \
+    --action app-store-upload \
+    --version "$version" \
+    --build "$build"
+  destination="upload"
+fi
 cat > "$export_options" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

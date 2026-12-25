@@ -230,7 +230,7 @@ def is_inside_site(target: Path) -> bool:
 
 
 def last_commit_date(path: Path) -> str | None:
-    """Date of the last commit touching path, or None without full git history."""
+    """Date of the last change to path (today if uncommitted), or None without full git history."""
     try:
         shallow = subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
@@ -238,6 +238,11 @@ def last_commit_date(path: Path) -> str | None:
         ).stdout.strip()
         if shallow != "false":
             return None
+        if subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain", "--", str(path)],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip():
+            return datetime.now().date().isoformat()  # uncommitted, so today at the earliest
         date = subprocess.run(
             ["git", "-C", str(ROOT), "log", "-1", "--format=%as", "--", str(path)],
             capture_output=True, text=True, check=True,
@@ -259,7 +264,7 @@ def stale_sitemap_dates(sitemap: ET.ElementTree, namespace: dict[str, str]) -> l
         if committed and lastmod < committed:
             errors.append(
                 f"sitemap.xml: lastmod {lastmod} for {location} is older than "
-                f"its last commit on {committed}"
+                f"its last change on {committed}"
             )
     return errors
 
@@ -382,6 +387,16 @@ def validate_explainer_media() -> list[str]:
             if last_vtt_end is None:
                 errors.append(
                     f"{vtt_path.relative_to(ROOT)}: WebVTT contains no valid cue timestamps"
+                )
+            # The home page prints the narration too. Sound cues such as [Soft music] are captions only.
+            spoken = re.sub(
+                r"(?m)^(?:WEBVTT|\d+|\[.*\]|.*-->.*)$", "", vtt_path.read_text(encoding="utf-8")
+            ).split()
+            page = (SITE / "index.html").read_text(encoding="utf-8")
+            printed = re.search(r'explainer-transcript-copy">(.*?)</div>', page, re.S)
+            if printed is None or re.sub(r"<[^>]+>", " ", printed.group(1)).split() != spoken:
+                errors.append(
+                    f"{vtt_path.relative_to(ROOT)}: captions differ from the transcript on the home page"
                 )
 
         if ffprobe_bin:

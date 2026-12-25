@@ -550,8 +550,61 @@ function createHarness(options = {}) {
     assert.equal(video.classList.contains("explainer-click-shield"), false);
   }
 
+  // 7. Picture in picture keeps playing in a hidden tab; an ordinary hidden film does not.
+  {
+    const { video, overlay, document } = createHarness({ error: null, networkState: HTMLMediaElement.NETWORK_IDLE });
+    overlay.dispatch("click");
+    await settle();
+    document.pictureInPictureElement = video;
+    document.hidden = true;
+    document.dispatch("visibilitychange");
+    assert.equal(video.paused, false, "picture in picture keeps playing when its tab is hidden");
+    document.pictureInPictureElement = null;
+    document.dispatch("visibilitychange");
+    assert.equal(video.paused, true, "a hidden film without picture in picture pauses");
+  }
+
+  // 8. The replay button takes over the focus from a film that has ended, and leaves any other focus alone.
+  {
+    const { video, overlay, document, focusCalls } = createHarness({ error: null, networkState: HTMLMediaElement.NETWORK_IDLE });
+    document.activeElement = overlay;
+    overlay.dispatch("click");
+    await settle();
+    assert.equal(document.activeElement, video);
+    video.ended = true;
+    video.dispatch("ended");
+    assert.equal(document.activeElement, overlay, "focus moves to the replay button");
+
+    video.dispatch("seeking");
+    const elsewhere = { id: "a-link" };
+    document.activeElement = elsewhere;
+    const calls = focusCalls.length;
+    video.dispatch("ended");
+    assert.equal(overlay.hidden, false);
+    assert.equal(document.activeElement, elsewhere, "focus elsewhere on the page stays put");
+    assert.equal(focusCalls.length, calls);
+  }
+
+  // 9. A film that ends in full screen keeps its controls until full screen closes.
+  {
+    const { video, overlay, document } = createHarness({ error: null, networkState: HTMLMediaElement.NETWORK_IDLE });
+    overlay.dispatch("click");
+    await settle();
+    document.fullscreenElement = video;
+    document.dispatch("fullscreenchange");
+    video.paused = true;
+    video.ended = true;
+    video.dispatch("ended");
+    assert.equal(overlay.hidden, true);
+    assert.equal(video.controls, true, "controls remain while full screen");
+    document.fullscreenElement = null;
+    document.dispatch("fullscreenchange");
+    assert.equal(overlay.hidden, false, "replay button returns after full screen");
+    assert.equal(video.controls, false);
+  }
+
   console.log(
-    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, native controls toggling, click-before-canplay guard, pre-init and async errors, play() rejection handling, rapid double-click guard, and playback lifecycle."
+    "Explainer controller passed: cold Safari NETWORK_NO_SOURCE startup, native controls toggling, click-before-canplay guard, pre-init and async errors, play() rejection handling, rapid double-click guard, playback lifecycle, picture in picture, full screen, and focus."
   );
 })().catch(error => {
   console.error(error);

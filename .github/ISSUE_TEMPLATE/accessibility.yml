@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Beddy Butler version
-      placeholder: For example, 2.0.8 (620), as shown in About
+      placeholder: For example, 2.0.9 (621), as shown in About
     validations:
       required: true
   - type: input
@@ -27,11 +27,11 @@ body:
       options:
         - VoiceOver
         - Keyboard navigation
-        - Contrast or color
+        - Contrast or colour
         - Reduce Motion
         - Reduce Transparency
         - Notifications
-        - Menu bar or Tonight popover
+        - Menu bar or Tonight panel
         - Preferences window
         - Other
     validations:
