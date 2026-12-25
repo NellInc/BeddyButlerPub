@@ -4,12 +4,14 @@ No account or network connection is required. Preferences are stored locally. No
 
 Changes in 2.0.9:
 - One-night times set or changed around midnight now apply to the right night and replace its usual window.
+- A weekday now names the night, so Friday at 00:30 comes early on Saturday. Saved schedules are moved over once.
 - A pause or snooze stays with its night when that night’s times change.
 - The first nudge of the night still comes if the Mac wakes close to bedtime.
 - The Butler stays silent while another user is switched in on the same Mac.
 - Pausing no longer resets gradually firmer reminders.
 - Schedule names are saved as they are typed.
 - First-run set-up offers Open Beddy Butler at login, which is off unless the user turns it on.
+- The Tonight panel closes with Escape.
 - Labels in the Tonight panel, Preferences, and About are simpler and easier to read.
 To try a one-night change, open One-night adjustment on the Tonight card in Preferences and turn on Use different times tonight.
 

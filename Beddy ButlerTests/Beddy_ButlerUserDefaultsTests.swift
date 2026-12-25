@@ -1392,6 +1392,117 @@ final class BeddyButlerUserDefaultsTests: XCTestCase {
         }
     }
 
+    /// Settings with regular and other times in minutes after midnight.
+    @MainActor
+    private func settings(regular: (Int, Int), other: (Int, Int), on weekdays: Set<Int>) -> AppSettings {
+        let settings = AppSettings(defaults: freshDefaults())
+        settings.updateStartSeconds(regular.0 * 60)
+        settings.updateBedSeconds(regular.1 * 60)
+        settings.updateAlternateScheduleEnabled(!weekdays.isEmpty)
+        settings.updateAlternateStartSeconds(other.0 * 60)
+        settings.updateAlternateBedSeconds(other.1 * 60)
+        for weekday in 1...7 {
+            settings.updateAlternateScheduleWeekday(weekday, isSelected: weekdays.contains(weekday))
+        }
+        return settings
+    }
+
+    @MainActor
+    private func windows(ahead count: Int, of date: Date, in settings: AppSettings, calendar: Calendar) -> [[Date]] {
+        let calculator = ScheduleCalculator(calendar: calendar)
+        var moment = date
+        var windows: [[Date]] = []
+        while windows.count < count,
+            let window = calculator.window(containingOrAfter: moment, schedule: settings.weeklySchedule)
+        {
+            windows.append([window.start, window.end])
+            moment = window.end
+        }
+        return windows
+    }
+
+    @MainActor
+    func testSwitchingAnAdjustmentOnOnlyAddsAWindowToANightWithoutOne() throws {
+        let calendar = localCalendar()
+        let evening = (1_290, 1_380)
+        let late = (1_380, 30)
+        let smallHours = (30, 120)
+        let morning = (360, 420)
+        // The regular and the other times, the weekdays with the other times, a night off, the moment, and the
+        // start of the window that is added.
+        let cases: [((Int, Int), (Int, Int), Set<Int>, Int?, (Int, Int, Int), (Int, Int, Int)?)] = [
+            (evening, evening, [], nil, (21, 20, 0), nil),
+            (evening, evening, [], nil, (21, 23, 30), nil),
+            (late, late, [], nil, (22, 0, 10), nil),
+            (smallHours, smallHours, [], nil, (22, 0, 10), nil),
+            (smallHours, smallHours, [], nil, (22, 3, 0), nil),
+            (morning, morning, [], nil, (21, 17, 0), nil),
+            // Last night's bedtime is over, and tonight's times cover this time of night or lie just ahead of it.
+            (evening, late, [6], nil, (24, 0, 10), nil),
+            (evening, morning, [3], 2, (20, 0, 10), nil),
+            // Tonight is followed by tomorrow's own sleep, a few hours later or before tonight's is over.
+            (morning, late, [2, 3], nil, (21, 20, 0), nil),
+            ((300, 360), (1_380, 330), [2, 3], nil, (21, 20, 0), nil),
+            // Wednesday is a night off. Tuesday's bedtime is over, so its night is not the one that gains a window.
+            (late, evening, [3], 4, (22, 0, 10), (22, 23, 0)),
+            (smallHours, evening, [3], 4, (22, 0, 10), (23, 0, 30)),
+            // After Tuesday's morning sleep there is nothing until Wednesday evening.
+            (evening, morning, [3], nil, (21, 17, 0), (22, 6, 0)),
+        ]
+        for (regular, other, weekdays, nightOff, moment, added) in cases {
+            let now = try localDate(moment.0, moment.1, moment.2, calendar: calendar)
+            let settings = settings(regular: regular, other: other, on: weekdays)
+            if let nightOff { settings.updateActiveWeekday(nightOff, isActive: false) }
+            let before = windows(ahead: 4, of: now, in: settings, calendar: calendar)
+
+            settings.enableTonightOverride(on: now, calendar: calendar)
+            settings.clearExpiredTonightOverride(at: now, calendar: calendar)
+
+            let context = "\(regular) and \(other) at \(moment)"
+            XCTAssertTrue(settings.tonightOverridePending(at: now, calendar: calendar), context)
+            let after = windows(ahead: added == nil ? 4 : 5, of: now, in: settings, calendar: calendar)
+            XCTAssertEqual(after.filter { before.contains($0) }, before, context)
+            let start = try added.map { try localDate($0.0, $0.1, $0.2, calendar: calendar) }
+            XCTAssertEqual(after.filter { !before.contains($0) }.map { $0[0] }, start.map { [$0] } ?? [], context)
+        }
+    }
+
+    @MainActor
+    func testAnAdjustmentReplacesItsOwnNightAndNoOther() throws {
+        let calendar = localCalendar()
+        // The regular and the other times, the weekdays with the other times, the moment, the new times, and
+        // when the next two windows begin.
+        let cases: [((Int, Int), (Int, Int), Set<Int>, (Int, Int, Int), (Int, Int), [(Int, Int, Int)])] = [
+            // On Friday morning an afternoon is Friday's, because Friday has a window of its own.
+            ((240, 300), (1_080, 1_140), [1, 6, 7], (24, 9, 0), (950, 1_010), [(24, 15, 50), (25, 18, 0)]),
+            ((30, 120), (720, 840), [6], (24, 9, 0), (750, 870), [(24, 12, 30), (26, 0, 30)]),
+            // More of the same small hours are still last night's.
+            ((30, 120), (30, 120), [], (22, 3, 0), (240, 300), [(22, 4, 0), (23, 0, 30)]),
+            // An earlier start tonight leaves tomorrow's own sleep alone.
+            ((360, 420), (1_380, 30), [2, 3], (21, 20, 0), (1_350, 0), [(21, 22, 30), (22, 6, 0)]),
+            // Tomorrow's early sleep is the rest of tonight when tonight has no other.
+            ((480, 600), (30, 120), [4], (21, 20, 0), (1_320, 1_380), [(21, 22, 0), (23, 8, 0)]),
+            ((1_320, 1_320), (360, 420), [4, 5], (21, 20, 0), (1_350, 1_410), [(21, 22, 30), (23, 6, 0)]),
+        ]
+        for (regular, other, weekdays, moment, new, starts) in cases {
+            for startFirst in [true, false] {
+                let now = try localDate(moment.0, moment.1, moment.2, calendar: calendar)
+                let settings = settings(regular: regular, other: other, on: weekdays)
+                settings.enableTonightOverride(on: now, calendar: calendar)
+                if startFirst {
+                    settings.updateTonightOverrideStartSeconds(new.0 * 60, at: now, calendar: calendar)
+                }
+                settings.updateTonightOverrideBedSeconds(new.1 * 60, at: now, calendar: calendar)
+                settings.updateTonightOverrideStartSeconds(new.0 * 60, at: now, calendar: calendar)
+
+                XCTAssertEqual(
+                    windows(ahead: 2, of: now, in: settings, calendar: calendar).map { $0[0] },
+                    try starts.map { try localDate($0.0, $0.1, $0.2, calendar: calendar) },
+                    "\(regular) and \(other) at \(moment), \(startFirst)")
+            }
+        }
+    }
+
     /// Settings as an earlier release left them, when a weekday was the day that a window began on.
     @MainActor
     private func settingsBeforeNights(

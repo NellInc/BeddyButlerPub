@@ -30,7 +30,8 @@ struct BedtimeWindow: Equatable, Sendable {
         else {
             return day
         }
-        return calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        // Where the clocks change at midnight, a day earlier is not quite the start of that day.
+        return calendar.date(byAdding: .day, value: -1, to: day).map(calendar.startOfDay(for:)) ?? day
     }
 }
 
@@ -239,9 +240,12 @@ struct WeeklyBedtimeSchedule: Equatable, Sendable {
     /// Whether the regular window on `day` is a sleep in the early hours of that same day. It is listed under
     /// its own day, but a one-night adjustment to the evening before replaces it.
     func regularWindowIsMorningSleep(on day: Date, calendar: Calendar) -> Bool {
-        guard let times = times(of: regularSelection(for: day, calendar: calendar)) else { return false }
-        return Self.beginsAfterMidnight(start: times.start, bed: times.bed)
-            && !beginsNextDay(start: times.start, bed: times.bed)
+        times(of: regularSelection(for: day, calendar: calendar))
+            .map { beginsInOwnMorning(start: $0.start, bed: $0.bed) } ?? false
+    }
+
+    func beginsInOwnMorning(start: Int, bed: Int) -> Bool {
+        Self.beginsAfterMidnight(start: start, bed: bed) && !beginsNextDay(start: start, bed: bed)
     }
 
     /// Whether the window of `night` begins in the small hours of the adjusted day. New times for the coming
@@ -272,25 +276,24 @@ struct WeeklyBedtimeSchedule: Equatable, Sendable {
 
     /// Whether the window on `nextDay` is a separate sleep that the adjustment leaves alone, because
     /// it stands in for its own day's window. That is so when a rotation turns from sleeping at night
-    /// to sleeping by day, and when today's sleep by day is moved to later today. A window that the
-    /// adjustment runs into is not a separate sleep.
+    /// to sleeping by day, and when today's sleep by day is moved to later today. A window that only
+    /// the adjustment runs into is not a separate sleep.
     private func adjustmentKeepsSeparateSleep(on nextDay: Date, calendar: Calendar) -> Bool {
         guard let oneNightOverride,
             let own = times(of: regularSelection(for: oneNightOverride.anchorDate, calendar: calendar)),
+            own.start != own.bed,
             let next = times(of: regularSelection(for: nextDay, calendar: calendar))
         else {
             return false
         }
         let day = AppSettings.secondsPerDay
-        let ownStart = own.start + (beginsNextDay(start: own.start, bed: own.bed) ? day : 0)
-        let ownEnd = ownStart + (own.bed - own.start + day) % day
+        let ownEnd = own.start + (own.bed - own.start + day) % day
         let nextStart = next.start + day
         let adjustedStart = oneNightOverride.startSeconds + (oneNightOverride.startsNextDay ? day : 0)
         let adjustedEnd =
             adjustedStart + (oneNightOverride.bedSeconds - oneNightOverride.startSeconds + day) % day
-        return nextStart - ownEnd >= Self.separateSleepSeconds
-            && adjustedStart - ownStart <= nextStart - adjustedStart
-            && adjustedEnd < nextStart
+        return adjustedStart - own.start <= nextStart - adjustedStart
+            && (adjustedEnd < nextStart || adjustedEnd <= ownEnd)
     }
 
     private func regularSelection(for anchorDay: Date, calendar: Calendar) -> BedtimeScheduleSelection? {

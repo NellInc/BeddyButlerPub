@@ -427,6 +427,9 @@ final class BeddyButlerWallClockTests: XCTestCase {
 
     @MainActor
     func testPreferencesOpensWithoutFocusingTheScheduleName() async throws {
+        guard ProcessInfo.processInfo.environment["BEDDY_KEYBOARD_PROOF"] == "1" else {
+            throw XCTSkip("Takes the keyboard, so it runs in CI, where nobody is typing")
+        }
         let defaults = makeIsolatedDefaults(prefix: "BeddyButlerPreferencesFocusTests")
 
         let settings = AppSettings(defaults: defaults)

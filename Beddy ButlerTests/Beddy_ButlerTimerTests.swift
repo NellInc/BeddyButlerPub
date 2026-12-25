@@ -379,6 +379,30 @@ final class BeddyButlerTimerTests: XCTestCase {
                 XCTAssertEqual(window.anchorDay, day)
             }
         }
+
+        // A morning schedule that is switched off has no say in it.
+        let smallHoursOnly = WeeklyBedtimeSchedule(
+            startSeconds: smallHours.start, bedSeconds: smallHours.bed, activeWeekdays: Set(1...7),
+            alternateScheduleEnabled: false, alternateWeekdays: [1, 7], alternateStartSeconds: mornings.start,
+            alternateBedSeconds: mornings.bed)
+        XCTAssertEqual(
+            calculator.window(on: monday, schedule: smallHoursOnly)?.start, date(2026, 7, 21, 1, calendar: calendar))
+    }
+
+    func testAnAdjustmentToTheNextMorningDoesNotHideADayThatBeginsBeforeIt() throws {
+        let calendar = calendar()
+        let calculator = ScheduleCalculator(calendar: calendar)
+        let schedule = WeeklyBedtimeSchedule(
+            startSeconds: 9 * 3_600, bedSeconds: 21 * 3_600, activeWeekdays: Set(1...7),
+            alternateScheduleEnabled: false, alternateWeekdays: [], alternateStartSeconds: 0,
+            alternateBedSeconds: 0,
+            oneNightOverride: OneNightScheduleOverride(
+                anchorDate: date(2026, 7, 20, 0, calendar: calendar), startSeconds: 11 * 3_600,
+                bedSeconds: 13 * 3_600, startsNextDay: true))
+        let night = date(2026, 7, 20, 22, calendar: calendar)
+        XCTAssertEqual(
+            calculator.window(containingOrAfter: night, schedule: schedule)?.start,
+            date(2026, 7, 21, 9, calendar: calendar))
     }
 
     func testARotationCountsNightsWhenTheyBeginAfterMidnight() throws {
@@ -416,6 +440,13 @@ final class BeddyButlerTimerTests: XCTestCase {
                     "\(start)-\(bed) on \(day)/\(month)")
             }
         }
+
+        // In Cuba 8 March begins at 01:00, and the night before is still 7 March from midnight.
+        let cuba = self.calendar(timeZone: "America/Havana")
+        let morning = BedtimeWindow(
+            anchorDay: date(2026, 3, 8, 1, calendar: cuba), start: date(2026, 3, 8, 6, calendar: cuba),
+            end: date(2026, 3, 8, 7, calendar: cuba))
+        XCTAssertEqual(morning.evening(calendar: cuba), date(2026, 3, 7, 0, calendar: cuba))
     }
 
     func testSparseRotationFindsNextMatchingWeekdayOrStopsIfNoneCanMatch() throws {

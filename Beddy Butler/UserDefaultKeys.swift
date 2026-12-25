@@ -661,22 +661,10 @@ final class AppSettings: ObservableObject {
         on date: Date = Date(),
         calendar: Calendar = .autoupdatingCurrent
     ) {
-        let base = weeklySchedule(oneNightOverride: nil)
-        let today = calendar.startOfDay(for: date)
-        var seedDay = today
-        if let window = ScheduleCalculator(calendar: calendar).window(containingOrAfter: date, schedule: base),
-            window.contains(date) || window.evening(calendar: calendar) <= today
-        {
-            seedDay = window.anchorDay
-        }
-        let regular = (start: startSeconds, bed: bedSeconds)
-        let other = (start: alternateStartSeconds, bed: alternateBedSeconds)
-        // Equal times are a night off too.
-        let usual = [base.times(for: seedDay, calendar: calendar), regular, other].compactMap { $0 }
-            .first { $0.start != $0.bed }
-        tonightOverrideStartSeconds = (usual ?? regular).start
-        tonightOverrideBedSeconds = (usual ?? regular).bed
-        tonightOverrideCalendarDate = LocalCalendarDate(date: today, calendar: calendar)
+        let usual = usualTonight(at: date, calendar: calendar)
+        tonightOverrideStartSeconds = usual.start
+        tonightOverrideBedSeconds = usual.bed
+        tonightOverrideCalendarDate = LocalCalendarDate(date: date, calendar: calendar)
         placeTonightOverride(at: date, calendar: calendar)
         defaults.set(
             Double(tonightOverrideStartSeconds),
@@ -687,6 +675,25 @@ final class AppSettings: ObservableObject {
             forKey: UserDefaultKeys.tonightOverrideBedTimeValue.rawValue
         )
         announceChange()
+    }
+
+    /// The times that an adjustment made at `date` starts from, and their window while it is under way or
+    /// still to come tonight.
+    private func usualTonight(
+        at date: Date,
+        calendar: Calendar
+    ) -> (start: Int, bed: Int, window: BedtimeWindow?) {
+        let schedule = weeklySchedule(oneNightOverride: nil)
+        let today = calendar.startOfDay(for: date)
+        let window = ScheduleCalculator(calendar: calendar).window(containingOrAfter: date, schedule: schedule)
+            .flatMap { $0.evening(calendar: calendar) <= today ? $0 : nil }
+        let regular = (start: startSeconds, bed: bedSeconds)
+        let other = (start: alternateStartSeconds, bed: alternateBedSeconds)
+        // Equal times are a night off too.
+        let times =
+            [schedule.times(for: window?.anchorDay ?? today, calendar: calendar), regular, other]
+            .compactMap { $0 }.first { $0.start != $0.bed } ?? regular
+        return (times.start, times.bed, window)
     }
 
     func clearTonightOverride() {
@@ -732,8 +739,8 @@ final class AppSettings: ObservableObject {
     /// Puts the adjustment on the night that its times mean at `date`.
     ///
     /// The time fields send every digit and click, so this reads only the times and the clock, never
-    /// the night that a half-typed time chose a moment ago. Times that cover `date` are in force now,
-    /// and others mean the next time they come round.
+    /// the night that a half-typed time chose a moment ago. The usual times mean the usual night. Other
+    /// times that cover `date` are in force now, and the rest mean the next time they come round.
     private func placeTonightOverride(at date: Date, calendar: Calendar) {
         let today = calendar.startOfDay(for: date)
         guard var night = tonightOverrideCalendarDate,
@@ -741,14 +748,18 @@ final class AppSettings: ObservableObject {
         else {
             return
         }
+        var usual: (evening: Date, startsNextDay: Bool)?
         if [yesterday, today].contains(where: { night == LocalCalendarDate(date: $0, calendar: calendar) }) {
-            let isLastNight = adjustmentBelongsToLastNight(
-                yesterday: yesterday, today: today, at: date, calendar: calendar)
+            usual = nightWithTheseUsualTimes(yesterday: yesterday, today: today, at: date, calendar: calendar)
+            let isLastNight =
+                usual.map { $0.evening < today }
+                ?? adjustmentBelongsToLastNight(yesterday: yesterday, today: today, at: date, calendar: calendar)
             night = LocalCalendarDate(date: isLastNight ? yesterday : today, calendar: calendar)
         }
         guard let anchor = night.date(calendar: calendar) else { return }
         tonightOverrideCalendarDate = night
-        tonightOverrideAfterMidnight = adjustmentFallsAfterMidnight(anchor: anchor, at: date, calendar: calendar)
+        tonightOverrideAfterMidnight =
+            usual?.startsNextDay ?? adjustmentFallsAfterMidnight(anchor: anchor, at: date, calendar: calendar)
         defaults.set(night.storedValue, forKey: UserDefaultKeys.tonightOverrideDate.rawValue)
         defaults.set(
             tonightOverrideAfterMidnight,
@@ -772,7 +783,6 @@ final class AppSettings: ObservableObject {
         // Last evening's own window, still running after midnight, stays replaced until it would have ended.
         let lastNight = calculator.window(on: yesterday, schedule: regular)
         if let lastNight, lastNight.start < today, lastNight.contains(date) { return true }
-        if adjustmentRepeatsComingNight(today, at: date, calendar: calendar) { return false }
         guard let bedtime = WallClockDateResolver.date(seconds: bedSeconds, on: today, calendar: calendar) else {
             return false
         }
@@ -786,7 +796,9 @@ final class AppSettings: ObservableObject {
         }
         if startSeconds > bedSeconds { return bedSeconds <= noon }
         if startSeconds >= noon {
-            return adjustmentFallsAfterMidnight(anchor: yesterday, at: date, calendar: calendar)
+            // From noon on they are today's, when today has an evening window of its own to replace.
+            return !hasEveningWindow(on: today, calendar: calendar)
+                && adjustmentFallsAfterMidnight(anchor: yesterday, at: date, calendar: calendar)
         }
         // An early-morning adjustment (e.g. 00:30-01:30 set at 00:15) belongs to the night that
         // just passed rather than shadowing that evening's distinct regular window (e.g. 21:30-23:00).
@@ -797,19 +809,38 @@ final class AppSettings: ObservableObject {
             on: today, startSeconds: startSeconds, bedSeconds: bedSeconds, calendar: calendar)
     }
 
-    /// Whether the times are the usual small hours of the night that comes on `today`, now that last night's
-    /// bedtime has passed. They mean that night, so switching an adjustment on changes nothing by itself.
-    private func adjustmentRepeatsComingNight(_ today: Date, at date: Date, calendar: Calendar) -> Bool {
-        let regular = weeklySchedule(oneNightOverride: nil)
-        guard regular.regularWindowBeginsNextDay(on: today, calendar: calendar),
-            let usual = regular.times(for: today, calendar: calendar),
-            usual == (tonightOverrideStartSeconds, tonightOverrideBedSeconds),
-            let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
-            let lastNight = ScheduleCalculator(calendar: calendar).window(on: yesterday, schedule: regular)
-        else {
-            return false
+    /// The night that the times mean when an adjustment made at `date` would start from exactly these, and
+    /// whether they begin after its midnight. So switching one on changes nothing by itself, except that a
+    /// night off gets a window.
+    ///
+    /// After midnight on a night off they mean the rest of that night, just as they did before midnight.
+    private func nightWithTheseUsualTimes(
+        yesterday: Date,
+        today: Date,
+        at date: Date,
+        calendar: Calendar
+    ) -> (evening: Date, startsNextDay: Bool)? {
+        let usual = usualTonight(at: date, calendar: calendar)
+        guard (usual.start, usual.bed) == (tonightOverrideStartSeconds, tonightOverrideBedSeconds) else {
+            return nil
         }
-        return lastNight.end <= date
+        let regular = weeklySchedule(oneNightOverride: nil)
+        let evening = usual.window?.evening(calendar: calendar) ?? today
+        if calendar.isDate(evening, inSameDayAs: today) {
+            let calculator = ScheduleCalculator(calendar: calendar)
+            let hadAWindowLastNight = [yesterday, today].contains { day in
+                calculator.window(on: day, schedule: regular)
+                    .map { calendar.isDate($0.evening(calendar: calendar), inSameDayAs: yesterday) } ?? false
+            }
+            // Usual times in the morning mean the next time they come round, once this morning's are over.
+            let isAnotherMorning =
+                usual.window == nil && regular.beginsInOwnMorning(start: usual.start, bed: usual.bed)
+            guard hadAWindowLastNight, !isAnotherMorning else { return nil }
+        }
+        let startsNextDay =
+            usual.window.map { !calendar.isDate($0.start, inSameDayAs: evening) }
+            ?? regular.beginsNextDay(start: usual.start, bed: usual.bed)
+        return (evening, startsNextDay)
     }
 
     /// When the regular night that `adjustment` replaces is over. A sleep on the following morning is
@@ -860,7 +891,7 @@ final class AppSettings: ObservableObject {
         guard startSeconds <= bedSeconds,
             let nextDay = calendar.date(byAdding: .day, value: 1, to: anchor),
             let sameDayEnd = WallClockDateResolver.date(seconds: bedSeconds, on: anchor, calendar: calendar),
-            sameDayEnd <= date || adjustmentRepeatsComingNight(anchor, at: date, calendar: calendar)
+            sameDayEnd <= date
         else {
             return false
         }
