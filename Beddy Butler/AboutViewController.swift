@@ -94,6 +94,11 @@ struct AboutBeddyButlerView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("about.title")
 
+                Text("A gracious last call for the evening.")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(BeddyPalette.blueBright)
+                    .padding(.top, 5)
+
                 Button {
                     NSPasteboard.general.clearContents()
                     copiedVersion = NSPasteboard.general.setString(
@@ -132,12 +137,21 @@ struct AboutBeddyButlerView: View {
                 .accessibilityIdentifier("about.version")
                 .padding(.top, 15)
 
+                Text(
+                    "Beddy Butler waits quietly in your menu bar, then offers a gentle, persistent, occasionally theatrical reminder that tomorrow deserves a rested you."
+                )
+                .font(.system(size: 14))
+                .foregroundStyle(BeddyPalette.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 24)
+
                 Text(ApplicationMetadata.creditLine)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(BeddyPalette.ink)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 24)
+                    .padding(.top, 18)
                     .accessibilityIdentifier("about.credit")
 
                 Text(ApplicationMetadata.qaCreditLine)
@@ -176,7 +190,7 @@ struct AboutBeddyButlerView: View {
             .padding(.horizontal, 48)
             .padding(.vertical, 40)
         }
-        .frame(width: 520, height: 560)
+        .frame(width: 520, height: 650)
         .preferredColorScheme(.dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("About Beddy Butler")
@@ -187,7 +201,7 @@ struct AboutBeddyButlerView: View {
 final class AboutWindowController: NSWindowController {
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 650),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false

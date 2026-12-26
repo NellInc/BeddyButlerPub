@@ -38,7 +38,7 @@ struct TonightPresentation {
     ) {
         switch state {
         case .awaitingSetup:
-            panelTitle = "Welcome"
+            panelTitle = "Good evening."
             statusTitle = "Awaiting setup"
             statusColor = BeddyPalette.faint
             eyebrow = "NEXT NUDGE"
