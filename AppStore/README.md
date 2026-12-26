@@ -1,6 +1,6 @@
 # Mac App Store submission package
 
-This folder contains the product copy and release notes for the Beddy Butler 2.0.9 update, and six 2880 by 1800 screenshots. The screenshots still show an earlier interface. Replace them with approved 2.0.9 pictures from `Tools/generate_store_screenshots.py` before upload. The live product page should use:
+This folder contains the product copy and release notes for the Beddy Butler 2.0.9 update, and six 2880 by 1800 screenshots. The screenshots show 2.0.9 and come from `Tools/generate_store_screenshots.py`. Upload them only once Nell has approved these exact pictures. The live product page should use:
 
 * Marketing URL: https://www.beddybutler.com/
 * Support URL: https://www.beddybutler.com/support/
