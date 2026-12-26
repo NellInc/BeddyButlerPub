@@ -119,8 +119,6 @@ class StoreScreenshotTests(unittest.TestCase):
                 str(preferences),
                 "--popover",
                 str(popover),
-                "--active-nights",
-                "Mon,Sun",
                 "--output-dir",
                 str(cls.output),
             ],
@@ -187,27 +185,19 @@ class StoreScreenshotTests(unittest.TestCase):
         for fill in FILLS[2:]:
             self.assertEqual(count(image, fill, left_column), 0)
 
-    def test_unselected_day_chips_stay_translucent(self) -> None:
-        image = self.slide("03-flexible-schedules.png")
-        # Tuesday's chip starts at x=298; sample inside it, clear of the letter.
-        red, green, blue = image.getpixel((298 + 12, 1160 + 44))
-        self.assertLess(max(red, green, blue), 120)
-        # Monday stays selected and filled.
-        self.assertGreater(image.getpixel((180 + 12, 1160 + 44))[2], 150)
-
     def test_app_icon_corners_are_masked(self) -> None:
         image = self.slide("06-free-and-private.png")
         icon = Image.open(
             TOOLS.parent
             / "Artwork Sources/Rendered/beddy-butler-painted-icon.png"
         ).convert("RGB")
-        icon = icon.resize((300, 300))
-        outside = image.getpixel((170, 1100))
-        corner = image.getpixel((182, 1112))
-        centre_left = image.getpixel((182, 1260))
+        icon = icon.resize((700, 700))
+        outside = image.getpixel((170, 930))
+        corner = image.getpixel((182, 942))
+        centre_left = image.getpixel((182, 1290))
         self.assertLess(max(abs(a - b) for a, b in zip(corner, outside)), 20)
         self.assertLess(
-            max(abs(a - b) for a, b in zip(centre_left, icon.getpixel((2, 150)))), 20
+            max(abs(a - b) for a, b in zip(centre_left, icon.getpixel((2, 350)))), 20
         )
 
 

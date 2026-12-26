@@ -24,13 +24,16 @@ MARGIN = 180
 FLOOR = 1640
 # Preferences windows sit right-aligned at MARGIN, clear of the copy column.
 PREFERENCES_WIDTH = 1300
-COPY_WIDTH = 1080
-HEADLINE_SIZE = 128
+COPY_WIDTH = 1100
+HEADLINE_SIZE = 136
+CHARACTER_HEIGHT = 880
+CHARACTER_CENTRE = 640
 PREFERENCES_HEIGHT = 1615
 # Native captures are @2x, so 24 px is the 12 pt window and popover corner.
 CAPTURE_CORNER_RADIUS = 24
 CARD_CORNER_RADIUS = 48
-INSET_HEIGHT = 760
+INSET_WIDTH = 1080
+ICON_SIZE = 700
 # Preferences cards are separated by 16 pt (32 px) of plain window background.
 # A row counts as background when no pixel steps more than QUIET_EDGE in
 # luminance over four pixels, and a gap must be MIN_CARD_GAP rows tall.
@@ -42,7 +45,6 @@ CROP_MARGIN = 26
 TONIGHT_CARD = 1
 BEDTIME_CARD = 2
 NUDGE_CARD = 4
-WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 parser = argparse.ArgumentParser(
     description="Create Mac App Store marketing screenshots from verified native UI captures."
@@ -80,11 +82,6 @@ parser.add_argument(
     help="Tonight popover capture for 04 (default: --popover).",
 )
 parser.add_argument(
-    "--active-nights",
-    default=",".join(WEEKDAYS),
-    help="Comma-separated nights selected in the 03 schedules capture, e.g. Mon,Tue,Sun.",
-)
-parser.add_argument(
     "--output-dir",
     type=Path,
     default=OUT,
@@ -95,9 +92,6 @@ args.preferences_personality = args.preferences_personality or args.preferences
 args.preferences_schedules = args.preferences_schedules or args.preferences
 args.preferences_tonight = args.preferences_tonight or args.preferences
 args.popover_visual = args.popover_visual or args.popover
-active_nights = {night.strip().title()[:3] for night in args.active_nights.split(",")}
-if not active_nights <= set(WEEKDAYS):
-    parser.error(f"--active-nights must use {', '.join(WEEKDAYS)}")
 
 for source in (
     args.preferences,
@@ -195,40 +189,20 @@ def background(
     return image
 
 
-def wrap_lines(
-    draw: ImageDraw.ImageDraw,
-    value: str,
-    text_font: ImageFont.FreeTypeFont,
-    max_width: int,
-) -> list[str]:
-    """Wrap to a width, keeping the line breaks already in the text."""
-    lines: list[str] = []
-    for part in value.split("\n"):
-        line = ""
-        for word in part.split():
-            candidate = f"{line} {word}".strip()
-            if not line or draw.textlength(candidate, font=text_font) <= max_width:
-                line = candidate
-            else:
-                lines.append(line)
-                line = word
-        if line:
-            lines.append(line)
-    return lines
-
-
-def add_text(canvas: Image.Image, headline: str, body: str, *, y: int = 220) -> None:
+def add_headline(canvas: Image.Image, *lines: str) -> None:
+    """Set one of the website's lines, broken by hand. It is the picture's only added text."""
     draw = ImageDraw.Draw(canvas)
     headline_font = font(HEADLINE_SIZE, 700)
-    for value in wrap_lines(draw, headline, headline_font, COPY_WIDTH):
-        # Large letters carry side bearing, so nudge them onto the body text's edge.
-        draw.text((MARGIN - 8, y), value, font=headline_font, fill=(248, 251, 255))
-        y += round(HEADLINE_SIZE * 1.12)
-    y += 34
-    body_font = font(48)
-    for value in wrap_lines(draw, body, body_font, COPY_WIDTH - 60):
-        draw.text((MARGIN, y), value, font=body_font, fill=(196, 210, 229))
-        y += 70
+    for row, line in enumerate(lines):
+        if draw.textlength(line, font=headline_font) > COPY_WIDTH:
+            raise SystemExit(f"Headline line is too wide: {line}")
+        # Large letters carry side bearing, so nudge them onto the margin.
+        draw.text(
+            (MARGIN - 8, 220 + row * round(HEADLINE_SIZE * 1.12)),
+            line,
+            font=headline_font,
+            fill=(248, 251, 255),
+        )
 
 
 def rounded_mask(size: tuple[int, int], radius: float) -> Image.Image:
@@ -470,220 +444,80 @@ def add_character(canvas: Image.Image, name: str, centre: int, height: int) -> N
     canvas.alpha_composite(character, (x, y))
 
 
-def smooth_box(
-    canvas: Image.Image,
-    box: tuple[int, int, int, int],
-    radius: int,
-    fill: tuple[int, int, int, int],
-    outline: tuple[int, int, int, int] | None = None,
-) -> None:
-    """Draw a rounded box (x, y, width, height) at four times the size, so its curves shrink smooth."""
-    x, y, width, height = box
-    large = Image.new("RGBA", (width * 4, height * 4), (0, 0, 0, 0))
-    ImageDraw.Draw(large).rounded_rectangle(
-        (0, 0, width * 4 - 1, height * 4 - 1),
-        radius=radius * 4,
-        fill=fill,
-        outline=outline,
-        width=8,
-    )
-    canvas.alpha_composite(large.resize((width, height), Image.Resampling.LANCZOS), (x, y))
-
-
-def pill(
-    canvas: Image.Image,
-    label: str,
-    x: int,
-    y: int,
-    width: int,
-    *,
-    accent: tuple[int, int, int] = (95, 170, 235),
-    selected: bool = False,
-) -> None:
-    fill = (*accent, 255) if selected else (22, 39, 72, 255)
-    outline = (*accent, 255) if selected else (92, 116, 151, 255)
-    smooth_box(canvas, (x, y, width, 78), 39, fill, outline)
-    dot_fill = (7, 18, 37, 230) if selected else (*accent, 235)
-    label_fill = (7, 18, 37) if selected else (245, 250, 255)
-    smooth_box(canvas, (x + 26, y + 27, 24, 24), 12, dot_fill)
-    ImageDraw.Draw(canvas).text((x + 70, y + 20), label, font=font(30, 600), fill=label_fill)
-
-
-def add_day_selector(canvas: Image.Image, x: int, y: int, nights: set[str]) -> None:
-    draw = ImageDraw.Draw(canvas)
-    day_font = font(31, 600)
-    for index, night in enumerate(WEEKDAYS):
-        left = x + index * 118
-        selected = night in nights
-        fill = (68, 144, 210, 225) if selected else (255, 255, 255, 20)
-        outline = (135, 208, 255, 155) if selected else (255, 255, 255, 48)
-        smooth_box(canvas, (left, y, 88, 88), 24, fill, outline)
-        day = night[0]
-        text_width = draw.textlength(day, font=day_font)
-        draw.text(
-            (left + (88 - text_width) / 2, y + 26),
-            day,
-            font=day_font,
-            fill=(239, 248, 255) if selected else (135, 153, 178),
-        )
-
-
 def save(canvas: Image.Image, name: str) -> None:
     path = args.output_dir / name
     canvas.convert("RGB").save(path, "PNG", optimize=True)
     print(path)
 
 
-# 01: Lead with the emotional promise and the fast menu bar experience.
+def add_popover(canvas: Image.Image, source: Path) -> None:
+    add_window(canvas, source, W - MARGIN, 220, height=1320, max_width=1280, align_right=True)
+
+
+def add_preferences(canvas: Image.Image, source: Path, first_card: int, label: str) -> None:
+    add_window(
+        canvas,
+        frame_preferences(
+            Image.open(source), first_card, PREFERENCES_HEIGHT, PREFERENCES_WIDTH, label
+        ),
+        W - MARGIN,
+        None,
+        height=PREFERENCES_HEIGHT,
+        max_width=PREFERENCES_WIDTH,
+        align_right=True,
+    )
+
+
+# 01: Lead with the website's opening line and the menu bar panel.
 first = background((64, 147, 246), (80, 71, 183))
-add_text(
-    first,
-    "Made for\nnight owls with\nmornings ahead.",
-    "Gentle bedtime reminders, living beautifully in your Mac’s menu bar.",
-)
-add_character(first, "shy", 720, 760)
-add_window(
-    first, args.popover, W - MARGIN, 220, height=1320, max_width=1280, align_right=True
-)
+add_headline(first, "Your gracious", "last call for", "the evening.")
+add_character(first, "shy", CHARACTER_CENTRE, CHARACTER_HEIGHT)
+add_popover(first, args.popover)
 save(first, "01-gentler-evenings.png")
 
-# 02: Explain the product's memorable personality system.
+# 02: The three personalities beside their settings.
 second = background((105, 89, 230), (47, 81, 166))
-add_text(
-    second,
-    "Three voices.\nOne bedtime.",
-    "Begin with a polite hint. Let Beddy become more persuasive as bedtime approaches.",
-)
-add_character(second, "shy", 300, 720)
-add_character(second, "insistent", 670, 720)
-add_character(second, "zombie", 1070, 720)
-add_window(
-    second,
-    frame_preferences(
-        Image.open(args.preferences_personality),
-        NUDGE_CARD,
-        PREFERENCES_HEIGHT,
-        PREFERENCES_WIDTH,
-        "02 personality",
-    ),
-    W - MARGIN,
-    None,
-    height=PREFERENCES_HEIGHT,
-    max_width=PREFERENCES_WIDTH,
-    align_right=True,
-)
+add_headline(second, "How firmly", "may he insist?")
+add_character(second, "shy", 305, 780)
+add_character(second, "insistent", 690, 780)
+add_character(second, "zombie", 1090, 780)
+add_preferences(second, args.preferences_personality, NUDGE_CARD, "02 personality")
 save(second, "02-progressive-personalities.png")
 
-# 03: Show that a real-life week can be expressed without workarounds.
+# 03: Two schedules in one week.
 third = background((51, 165, 157), (47, 89, 165))
-add_text(
-    third,
-    "Every week\nis welcome.",
-    "Choose any nights, add an observance schedule, or follow a rotating shift cycle.",
-)
-add_day_selector(third, 180, 1160, active_nights)
-pill(third, "Observance", 180, 1305, 300, accent=(231, 161, 98), selected=True)
-pill(third, "Shift cycle", 510, 1305, 320, accent=(128, 196, 112), selected=True)
-add_window(
-    third,
-    frame_preferences(
-        Image.open(args.preferences_schedules),
-        BEDTIME_CARD,
-        PREFERENCES_HEIGHT,
-        PREFERENCES_WIDTH,
-        "03 schedules",
-    ),
-    W - MARGIN,
-    None,
-    height=PREFERENCES_HEIGHT,
-    max_width=PREFERENCES_WIDTH,
-    align_right=True,
-)
+add_headline(third, "Your week does", "not have to look", "like anyone else’s.")
+add_character(third, "insistent", CHARACTER_CENTRE, CHARACTER_HEIGHT)
+add_preferences(third, args.preferences_schedules, BEDTIME_CARD, "03 schedules")
 save(third, "03-flexible-schedules.png")
 
-# 04: Make accessibility a first-class product benefit.
+# 04: Silent badges waiting in the menu bar.
 fourth = background((64, 133, 221), (77, 114, 190))
-add_text(
-    fourth,
-    "Notice it\nyour way.",
-    "Choose sound, a persistent visual badge, or both. Optional notifications are always silent.",
-)
-pill(fourth, "Sound", 180, 1140, 260, accent=(93, 169, 235))
-pill(
-    fourth,
-    "Visual badge",
-    180,
-    1248,
-    360,
-    accent=(166, 158, 248),
-    selected=True,
-)
-pill(fourth, "Both", 180, 1356, 250, accent=(93, 183, 176))
-add_window(
-    fourth,
-    args.popover_visual,
-    W - MARGIN,
-    220,
-    height=1320,
-    max_width=1280,
-    align_right=True,
-)
+add_headline(fourth, "A reminder does", "not have to make", "a sound.")
+add_character(fourth, "zombie", CHARACTER_CENTRE, CHARACTER_HEIGHT)
+add_popover(fourth, args.popover_visual)
 save(fourth, "04-accessible-nudges.png")
 
-# 05: Highlight the one-night override without losing the surrounding app context.
+# 05: The one-night override, enlarged, beside the schedule it leaves alone.
 fifth = background((121, 92, 213), (39, 130, 165))
-add_text(
-    fifth,
-    "One night can\nbe different.",
-    "Snooze, pause, or adjust tonight without disturbing the schedule you rely on.",
-)
-tonight_capture = Image.open(args.preferences_tonight)
+add_headline(fifth, "Running late or", "turning in early?", "Change", "tonight only.")
+inset = card_inset(Image.open(args.preferences_tonight), TONIGHT_CARD, "05 tonight inset")
+inset_height = round(inset.height * INSET_WIDTH / inset.width)
 add_window(
     fifth,
-    card_inset(tonight_capture, TONIGHT_CARD, "05 tonight inset"),
+    inset,
     MARGIN,
-    FLOOR - INSET_HEIGHT,
-    height=INSET_HEIGHT,
-    max_width=COPY_WIDTH,
+    FLOOR - inset_height,
+    height=inset_height,
+    max_width=INSET_WIDTH,
     corner_radius=CARD_CORNER_RADIUS,
 )
-add_window(
-    fifth,
-    frame_preferences(
-        tonight_capture, TONIGHT_CARD, PREFERENCES_HEIGHT, PREFERENCES_WIDTH, "05 tonight"
-    ),
-    W - MARGIN,
-    None,
-    height=PREFERENCES_HEIGHT,
-    max_width=PREFERENCES_WIDTH,
-    align_right=True,
-)
+add_preferences(fifth, args.preferences_tonight, TONIGHT_CARD, "05 tonight")
 save(fifth, "05-one-night-adjustment.png")
 
-# 06: Close with the strongest trust claims.
+# 06: Close on privacy.
 sixth = background((55, 142, 199), (65, 167, 137))
-add_text(
-    sixth,
-    "Private.\nYours.",
-    "No ads, analytics, subscriptions, or data collection. Your schedule stays on your Mac.",
-)
-add_icon(sixth, 180, 1110, 300)
-pill(sixth, "Local settings", 545, 1130, 360, accent=(92, 178, 171), selected=True)
-pill(sixth, "Zero analytics", 545, 1238, 380, accent=(92, 158, 224), selected=True)
-pill(sixth, "No account", 545, 1346, 330, accent=(151, 140, 240), selected=True)
-add_window(
-    sixth,
-    frame_preferences(
-        Image.open(args.preferences),
-        TONIGHT_CARD,
-        PREFERENCES_HEIGHT,
-        PREFERENCES_WIDTH,
-        "06 privacy",
-    ),
-    W - MARGIN,
-    None,
-    height=PREFERENCES_HEIGHT,
-    max_width=PREFERENCES_WIDTH,
-    align_right=True,
-)
+add_headline(sixth, "Your bedtime is", "your business.")
+add_icon(sixth, MARGIN, FLOOR - ICON_SIZE, ICON_SIZE)
+add_preferences(sixth, args.preferences, TONIGHT_CARD, "06 privacy")
 save(sixth, "06-free-and-private.png")
