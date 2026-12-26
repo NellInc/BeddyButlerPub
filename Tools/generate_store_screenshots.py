@@ -24,7 +24,8 @@ MARGIN = 180
 FLOOR = 1640
 # Preferences windows sit right-aligned at MARGIN, clear of the copy column.
 PREFERENCES_WIDTH = 1300
-COPY_WIDTH = 1100
+# Room for the longest headline: the system font's widths differ between macOS versions.
+COPY_WIDTH = 1140
 HEADLINE_SIZE = 136
 CHARACTER_HEIGHT = 880
 CHARACTER_CENTRE = 640
@@ -194,8 +195,9 @@ def add_headline(canvas: Image.Image, *lines: str) -> None:
     draw = ImageDraw.Draw(canvas)
     headline_font = font(HEADLINE_SIZE, 700)
     for row, line in enumerate(lines):
-        if draw.textlength(line, font=headline_font) > COPY_WIDTH:
-            raise SystemExit(f"Headline line is too wide: {line}")
+        width = draw.textlength(line, font=headline_font)
+        if width > COPY_WIDTH:
+            raise SystemExit(f"Headline line is too wide ({width:.0f} of {COPY_WIDTH}): {line}")
         # Large letters carry side bearing, so nudge them onto the margin.
         draw.text(
             (MARGIN - 8, 220 + row * round(HEADLINE_SIZE * 1.12)),
